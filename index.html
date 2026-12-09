@@ -13,7 +13,7 @@
   @media screen and (min-width: 641px) { :root { --zoom: 0.9; } html { zoom: 0.9; } }
   body { margin: 0; background: #fff; font: 16px/1.4 Helvetica, Arial, sans-serif; color: #333; }
   .container { margin: 0 auto; max-width: 960px; padding: 0 16px; box-sizing: border-box; width: 100%; }
-  /* the top bar (user, 2026-11-15: "let's have top bar everywhere for atlases"; was none here for development): the
+  /* the top bar: the
      site's name at the left, 20 px, as on the other atlases; its padding and the map's place under it are the
      look's (Default Lines, below); the viewer's separator above the map hides it */
   .wrapper-masthead { border-bottom: 1px solid #eee; }
@@ -28,37 +28,37 @@
   a { color: #4183c4; text-decoration: none; }
 </style>
 <style>
-/* the look: Default Lines of the viewer's styles page (user, 2026-11-09) */
-/* Default Lines (user, 2026-11-09): Default Next with MINERVA's separators. The map has no frame and no gaps around
+/* the look: Default Lines of the viewer's styles page */
+/* Default Lines: Default Next with MINERVA's separators. The map has no frame and no gaps around
    it, so it no longer floats in the middle of nowhere: it runs from the list to the panel (or to the window's right
    edge while no panel is open), and one thin line joins each pair of neighbours, under the top bar, between the list
    and the map, between the map and the panel. Colours, fonts and the list and panel staying in sight as in Default
    Next, as it was copied on 2026-11-09. */
 :root {
-  --m2-grip: #b4b4b4;   /* the three dots on the separators: the soft grey of the group chevrons (user) */
-  --m2-grip-t: transparent;   /* no dots above the map (user, 2026-11-09), the separator still works */
-  --m2-grip-h: #b4b4b4; /* and under the map window (user, 2026-11-09) */
+  --m2-grip: #b4b4b4;   /* the three dots on the separators: the soft grey of the group chevrons */
+  --m2-grip-t: transparent;   /* no dots above the map, the separator still works */
+  --m2-grip-h: #b4b4b4; /* and under the map window */
   --m2-separator-below: 1; /* that separator on: dragged up the map gets smaller, dragged down past the buttons the map goes to the bottom edge */
   --m2-split-t: 8px;
   --m2-split: 8px;
   --m2-split-h: 8px;
-  --m2-below-view: 46px;   /* the download buttons 8 px under the map and 8 px above the window's bottom (user) */
+  --m2-below-view: 46px;   /* the download buttons 8 px under the map and 8 px above the window's bottom */
 }
 html .wrapper-masthead .container { width: calc(100vw / var(--zoom, 1) - 16px); }
-html .masthead { padding: 6px 0 7px 4px; }   /* the name where the list's text starts (user) */
+html .masthead { padding: 6px 0 7px 4px; }   /* the name where the list's text starts */
 html #main { padding-top: 8px; }
 html .m2 { width: calc(100vw / var(--zoom, 1) - 16px); column-gap: 0; grid-template-columns: var(--m2-list-w, 240px) minmax(600px, 1fr) calc(var(--m2-info-w, 240px) + 10px); }
-/* the right column kept for the panel as in Default, empty until a molecule is chosen (user); dragged shut, it goes */
+/* the right column kept for the panel as in Default, empty until a molecule is chosen; dragged shut, it goes */
 html .m2.m2-info-shut { grid-template-columns: var(--m2-list-w, 240px) minmax(600px, 1fr) 0; }
 html .m2-main { margin-left: 8px; }
 /* the list out of sight: the map 8 px from the window's edge, as on the other sides, the separator in that strip */
 html .m2-list-shut .m2-main { margin-left: 0; }
-/* the panel 10 px from the map window, as the search field and the list on the left (user, 2026-11-09: 8 px too little, 16 px too much); the separator in the middle of that room */
+/* the panel 10 px from the map window, as the search field and the list on the left; the separator in the middle of that room */
 html .m2-info:not(.m2-over) { margin-left: 10px; width: var(--m2-info-w, 240px); }
-html #m2-search { margin-bottom: 8px; }   /* above the list (user, 2026-11-09: back for now, after a try in the top bar) */
-/* the list's content 12 px from the window's edge, as in MINERVA (user) */
+html #m2-search { margin-bottom: 8px; }   /* above the list */
+/* the list's content 12 px from the window's edge, as in MINERVA */
 html .m2-nav { padding: 0 4px; box-sizing: border-box; }
-@media (max-width: 940px) { html .m2-nav { padding: 0; } }   /* narrow windows: the search and the list in line with the map (user, 2026-11-09) */
+@media (max-width: 940px) { html .m2-nav { padding: 0; } }   /* narrow windows: the search and the list in line with the map */
 html #m2-downloads { margin-top: 4px; }
 @media (max-width: 940px) {
   html .m2 { width: auto; }
@@ -66,26 +66,26 @@ html #m2-downloads { margin-top: 4px; }
   html .m2-info:not(.m2-over) { margin-left: 0; width: auto; }
 }
 
-/* the separators' dots between the viewer's (1.5 px) and Reactome's (1 px) (user, 2026-11-09), 8 px apart as both */
+/* the separators' dots between the viewer's (1.5 px) and Reactome's (1 px), 8 px apart as both */
 html #m2-split::after, html #m2-split-r::after { background: radial-gradient(circle, var(--m2-grip) 1.25px, transparent 1.6px) center / 4px 8px repeat-y; }
 html #m2-split-t::after { background: radial-gradient(circle, var(--m2-grip-t) 1.25px, transparent 1.6px) center / 8px 4px repeat-x; }
 html #m2-split-h > div::after { background: radial-gradient(circle, var(--m2-grip-h) 1.25px, transparent 1.6px) center / 8px 4px repeat-x; }
 
-/* the zoom buttons over the map filled in the accent under the pointer, white sign, as in the Reactome styles (user, 2026-11-09) */
+/* the zoom buttons over the map filled in the accent under the pointer, white sign, as in the Reactome styles */
 html .m2-ctrl button:hover { background: var(--m2-accent); border-color: var(--m2-accent); color: var(--m2-on-accent, #fff); }
 
 /* the style button filled in the accent under the pointer and while its menu is open, white text, as the other
-   buttons (user, 2026-11-09: the button selected, not its text) */
+   buttons */
 html #sp-chip:hover, html #sp.sp-open #sp-chip { background: var(--m2-accent); border-color: var(--m2-accent); color: var(--m2-on-accent, #fff); }
 
-/* scrolling as in Default (user, 2026-11-09, for Default Lines on 2026-11-10): the page moves as one, the list with
+/* scrolling as in Default: the page moves as one, the list with
    its search, the map and the panel together; the list and the panel still scroll inside. Pinned in sight until then. */
 @media (min-width: 941px) {
   html .m2-nav { align-self: stretch; }   /* the list's line on its right down to the end of the map column */
 }
 
 
-/* MINERVA's separators (user, 2026-11-09) */
+/* MINERVA's separators */
 html .wrapper-masthead { border-bottom: 1px solid var(--m2-frame); }
 html #main { padding-top: 0; }
 html body.m2-head-shut #main { padding-top: 6px; }
@@ -98,7 +98,7 @@ html #m2-view { border: 0; border-radius: 0; }
 html #m2-downloads, html #m2-title, html #m2-text { padding-left: 12px; padding-right: 12px; }
 html #m2-split { left: -4px; }   /* the list's separator on its line */
 /* the panel joined to the map by a line the whole height of the map column: the line belongs to the map column */
-html .m2-info:not(.m2-over) { margin-left: 0; width: var(--m2-info-w, 240px); box-sizing: border-box; padding: 12px 16px; }   /* as wide as the list by default, 240 px (user, 2026-11-09; was 300) */
+html .m2-info:not(.m2-over) { margin-left: 0; width: var(--m2-info-w, 240px); box-sizing: border-box; padding: 12px 16px; }   /* as wide as the list by default, 240 px */
 html .m2:has(.m2-info:not(.m2-over):not(:empty)):not(.m2-info-shut) .m2-main { border-right: 1px solid var(--m2-frame); }
 @media (max-width: 940px) {
   html .m2 { width: auto; }
@@ -106,14 +106,14 @@ html .m2:has(.m2-info:not(.m2-over):not(:empty)):not(.m2-info-shut) .m2-main { b
   html .m2-info:not(.m2-over) { width: auto; }
 }
 
-/* no dots on the separators (user, 2026-11-09): the lines are grabbed and moved as they are */
+/* no dots on the separators: the lines are grabbed and moved as they are */
 :root { --m2-grip: transparent; --m2-grip-h: transparent; --m2-grip-t: transparent; }
 
-/* the separators show nothing under the pointer (user, 2026-11-09: no highlighting, the lines are there by default);
+/* the separators show nothing under the pointer;
    with the list out of sight its separator sits inside the window, its whole 8 px to grab (it was half outside: 4 px left) */
 html .m2-list-shut #m2-split { left: 0; }
 
-/* the download buttons lower (user, 2026-11-09): 4 px above the window's bottom, not 8; with no frame round the map the
+/* the download buttons lower: 4 px above the window's bottom, not 8; with no frame round the map the
    8 px kept no edge in line, and the map gets the 4 px */
 :root { --m2-below-view: 42px; }
 </style>
@@ -140,19 +140,19 @@ html .m2-list-shut #m2-split { left: 0; }
     --m2-error: #c62828;         /* image error */
     --m2-radius: 4px;            /* corners of the list items, map window, search, panel */
     --m2-radius-button: 5px;     /* corners of the download buttons and menu */
-    --m2-hover: transparent;     /* a map in the list under the pointer: no highlight (user, 2026-11-09, as on phones) */
+    --m2-hover: transparent;     /* a map in the list under the pointer: no highlight */
     --m2-grip: transparent;      /* the three dots on the separator beside the list: none in the viewer's own look */
-    --m2-grip-h: transparent;    /* the dots on the one under the map window (user, 2026-11-09: none for now) */
+    --m2-grip-h: transparent;    /* the dots on the one under the map window */
     --m2-grip-t: transparent;    /* the dots on the one above it, under the site's header */
     --m2-split-t: 16px;          /* the gap above the map window: its separator hides or shows the site's header */
-    /* behaviours (user, 2026-11-09), on: the separators in place of the corner grip, a second click on a molecule
+    /* behaviours, on: the separators in place of the corner grip, a second click on a molecule
        closing its panel, dragging in the list only with Shift held; 0 turns one off */
     --m2-separators: 1;
     --m2-click-closes: 1;
     --m2-drag-shift: 1;
     --m2-menu: 0;                /* Search and Downloads as two rows at the top of the list in place of the search field and
-                                    the download buttons (user, 2026-11-10, as in Claude's app): off, a style turns it on */
-    --m2-separator-below: 0;     /* the separator under the map window (its height): off for now (user, 2026-11-09: to think about) */
+                                    the download buttons: off, a style turns it on */
+    --m2-separator-below: 0;     /* the separator under the map window (its height): off for now */
     --m2-split: 32px;            /* the gap between the list and the map: its separator can be dragged */
     --m2-split-h: 14px;          /* the gap under the map window, down to the download buttons: its separator too */
     --m2-below-view: 56px;       /* from the map window's lower edge to the bottom of the browser window: the download row and the room under it */
@@ -168,7 +168,7 @@ html .m2-list-shut #m2-split { left: 0; }
         width: min(100vw / var(--zoom, 1) - 32px, 2000px); position: relative; left: 50%; transform: translateX(-50%); }
   .m2-nav { grid-column: 1; min-width: 0; }
   .m2-main { grid-column: 2; min-width: 0; position: relative; }
-  /* the separator between the list and the map (user, 2026-11-09, as in Reactome's pathway browser): the gap between
+  /* the separator between the list and the map: the gap between
      them can be dragged sideways, the list to any width or out of sight; a double click gives the usual width back.
      The width is kept in the reader's browser. A grip of three dots in the middle, a line on hover. */
   #m2-split { position: absolute; top: 0; left: calc(-1 * var(--m2-split)); width: var(--m2-split); height: 100%; cursor: col-resize; touch-action: none; z-index: 1; }
@@ -183,18 +183,18 @@ html .m2-list-shut #m2-split { left: 0; }
   #m2-view:fullscreen + #m2-split-h, #m2-view:-webkit-full-screen + #m2-split-h { display: none; }
   body.m2-splitting-h, body.m2-splitting-h * { cursor: row-resize !important; user-select: none; }
   .m2-list-shut .m2-nav { display: none; }
-  .m2-below #m2-view { max-height: calc(200vh / var(--zoom, 1)); }   /* dragged taller than the window, up to twice its height; nothing under it is hidden (user, 2026-11-11) */
+  .m2-below #m2-view { max-height: calc(200vh / var(--zoom, 1)); }   /* dragged taller than the window, up to twice its height; nothing under it is hidden */
   /* the separators only with --m2-separators: 1 (the class m2-seps); then no grip in the map window's corner */
   .m2:not(.m2-seps) #m2-split, .m2:not(.m2-seps) #m2-split-h, .m2:not(.m2-below) #m2-split-h { display: none; }
   .m2-seps #m2-view { resize: none; }
   body.m2-splitting, body.m2-splitting * { cursor: col-resize !important; user-select: none; }
   /* the separator between the map and the panel, while the panel is open beside the map: placed by the script in the
-     gap (or on the line where there is none), dragged sideways for the panel's width (user, 2026-11-09) */
+     gap (or on the line where there is none), dragged sideways for the panel's width */
   #m2-split-r { position: absolute; display: none; cursor: col-resize; touch-action: none; z-index: 1; }
   .m2-info-shut .m2-info:not(.m2-over) { display: none; }
   .m2.m2-info-shut { grid-template-columns: var(--m2-list-w, 240px) minmax(600px, 1fr) 0; }
   /* the separator above the map window, under the site's header: dragged up it hides the header (the map takes the
-     page from its top), a click or a drag down brings it back; kept in the reader's browser (user, 2026-11-09) */
+     page from its top), a click or a drag down brings it back; kept in the reader's browser */
   #m2-split-t { position: absolute; left: 0; right: 0; top: calc(-1 * var(--m2-split-t)); height: var(--m2-split-t); cursor: row-resize; touch-action: none; z-index: 1; }
   #m2-split-t::after { content: ''; position: absolute; top: 50%; left: 50%; width: 20px; height: 4px; margin: -2px 0 0 -10px;
     background: radial-gradient(circle, var(--m2-grip-t) 1.5px, transparent 2px) center / 8px 4px repeat-x; }
@@ -204,7 +204,7 @@ html .m2-list-shut #m2-split { left: 0; }
     background: radial-gradient(circle, var(--m2-grip) 1.5px, transparent 2px) center / 4px 8px repeat-y; }
   #m2-list { max-height: calc(100vh / var(--zoom, 1) - 180px); overflow-y: auto; }
   /* narrow windows (phones): the map first, as the page is about it, then its download buttons, its name, the search
-     and the list (about three maps tall, scrolling inside), then the text and references (user, 2026-11-09); the map
+     and the list (about three maps tall, scrolling inside), then the text and references; the map
      column's boxes take their places in one column beside the list (display: contents) */
   @media (max-width: 940px) {
     .m2 { display: flex; flex-direction: column; align-items: stretch; width: auto; left: 0; transform: none; }
@@ -226,7 +226,7 @@ html .m2-list-shut #m2-split { left: 0; }
   #m2-search::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; width: 12px; height: 12px; cursor: pointer;
     background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='M2 2l10 10M12 2L2 12' fill='none' stroke='%23b4b4b4' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat center / 12px; }
   #m2-list { display: flex; flex-direction: column; gap: 2px; }
-  /* --m2-menu: 1 (user, 2026-11-10, as in Claude's app): at the top of the list two rows, Search with a magnifying glass
+  /* --m2-menu: 1: at the top of the list two rows, Search with a magnifying glass
      and Downloads with the download sign, in place of the search field and the download buttons, so the room under the
      map goes to the map. Search shows the search field under the rows (a click again empties and hides it), Downloads
      opens a menu of what the map offers. Rows filled in the accent under the pointer and while open, as the buttons. */
@@ -235,7 +235,7 @@ html .m2-list-shut #m2-split { left: 0; }
   .m2-menu-on #m2-downloads { display: none; }
   .m2-menu-on #m2-view { max-height: calc(200vh / var(--zoom, 1)); }   /* dragged taller than the window, up to twice its height */
   .m2-menu-on .m2-nav:not(.m2-search-open) #m2-search { display: none; }
-  /* Search opens in its own place (user, 2026-11-10: "right in place of search, not below"): the row gives way to the
+  /* Search opens in its own place: the row gives way to the
      field, which keeps the magnifying glass at the row's place; emptied and left, it turns back into the row */
   .m2-search-open #m2-menu-search { display: none; }
   .m2-menu-on #m2-search { margin: 0 0 2px; padding-left: 30px; background-repeat: no-repeat; background-position: 6px center; background-size: 16px;
@@ -288,7 +288,7 @@ html .m2-list-shut #m2-split { left: 0; }
      line is as high as the tag, so the browser centres the word in it; the tag is centred on
      the list item's line (align-items in .m2-map). No text-box trimming, no per-word or
      per-font tuning (removed 2026-10-16: text-box is not in every browser). */
-  /* every tag white with an edge, the word and edge in the tag's colour (user, 2026-10-22):
+  /* every tag white with an edge, the word and edge in the tag's colour:
      draft dark grey, new blue, image error red, copy (and the white draft) light grey with a
      lighter edge. On the chosen map (blue) every tag is clear with a white edge and word. */
   .m2-draft { display: inline-block; box-sizing: border-box; height: 16px; line-height: 14px; padding: 0 5px; margin-left: 6px; font-size: 11px; color: #555; background: var(--m2-bg); border: 1px solid #555; border-radius: 2px; }
@@ -296,12 +296,12 @@ html .m2-list-shut #m2-split { left: 0; }
   /* set by hand (TAGS in make_maps.py, user 2026-10-18): new in blue, a map not on the official
      site; draft in white, the same biology as the official map with small changes to its file */
   .m2-draft.m2-new { color: var(--m2-accent); border-color: var(--m2-accent); }
-  /* the Atlas extension (user, 2026-10-30): maps of the extension scoping, new groups included, drafts with
+  /* the Atlas extension: maps of the extension scoping, new groups included, drafts with
      their name and their draft tag in blue, so the extension shows at a glance; white on the chosen map */
   .m2-draft.m2-ext { color: var(--m2-accent); border-color: var(--m2-accent); }
   .m2-ext .m2-name { color: var(--m2-accent); }
   .m2-on.m2-ext .m2-name { color: var(--m2-on-accent); }
-  /* copy: the official version kept in the Atlas for comparison (user, 2026-10-18), the same
+  /* copy: the official version kept in the Atlas for comparison, the same
      style as the white draft */
   .m2-draft.m2-white, .m2-draft.m2-copy { color: var(--m2-faint); border-color: #bbb; }
   /* image error: red, the map's images could not be drawn from its current GraphML
@@ -325,7 +325,7 @@ html .m2-list-shut #m2-split { left: 0; }
   #m2-title { font-size: 22px; margin: 20px 0 0; }
   /* the view spans the middle column. Its height reaches down to the download row, which stays in sight
      (set in the script), and its lower edge
-     can be dragged down to the whole window without the header (user, 2026-10-16); with --m2-separators by the
+     can be dragged down to the whole window without the header; with --m2-separators by the
      separator under it instead of the grip in its corner */
   #m2-view { position: relative; width: 100%; height: 504px; min-height: 300px; max-height: calc(100vh / var(--zoom, 1) - var(--m2-below-view, 56px)); resize: vertical; overflow: hidden; box-sizing: border-box; border: 1px solid var(--m2-frame); border-radius: var(--m2-radius); background: var(--m2-bg); cursor: grab; touch-action: none; user-select: none; }
   #m2-view.m2-drag { cursor: grabbing; }
@@ -349,7 +349,7 @@ html .m2-list-shut #m2-split { left: 0; }
 
   #m2-downloads { margin: 10px 0 0; display: flex; flex-wrap: wrap; align-items: flex-start; }
   /* the buttons of the site: one colour for all, in the style of the Converter's grey button
-     (user, 2026-10-20): white, grey edge and text (#777), filled in the blue of the chosen
+    : white, grey edge and text (#777), filled in the blue of the chosen
      map in the list on hover, white text. Order by use:
      GraphML, CellDesigner, SBGN-ML, SBML, Images (PNG, SVG in a menu), Data (the annotation
      table), then Newt and MINERVA, all at the same spacing */
@@ -400,8 +400,7 @@ html .m2-list-shut #m2-split { left: 0; }
   .m2-info ul { list-style: none; margin: 0; padding: 0; }
   /* each text of a record (full name, other names, location, formula, function, definition):
      its name in the grey of the other labels, no colon, and a square + / − right after it that
-     opens or closes it; closed at first (user, 2026-10-17: variant 3 of the former test page
-     /atlas/folds/, in git history, with the square of variant 7) */
+     opens or closes it; closed at first */
   .m2-fold { display: flex; align-items: center; gap: 6px; width: fit-content; text-align: left; font: inherit; color: var(--m2-muted); background: none; border: 0; padding: 0; margin: 0 0 8px; cursor: pointer; }
   .m2-fold:not(.m2-shut) { margin-bottom: 2px; }
   .m2-fold:focus { outline: none; }
@@ -486,7 +485,7 @@ html .m2-list-shut #m2-split { left: 0; }
   var ERROR_ICON = '<span class="m2-draft m2-error"><span>image error</span></span>';
   var DL_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5"/><path d="M4 15v5h16v-5"/></svg>';
   var EXT_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>';
-  var BUILD = '?v=1794510231';
+  var BUILD = '?v=1796774624';
   var STANDARD = 0.675, MIN = 0.08, MAX = 4, KEEP = 80; // KEEP: pixels of map kept in view
   // how a map opens: 'fit' (the default) or 'read' at the standard zoom. Set by the mode
   // button and remembered by the browser where it can
@@ -555,7 +554,7 @@ html .m2-list-shut #m2-split { left: 0; }
   var z = STANDARD, tx = 0, ty = 0;
   var moved = false; // zoomed or panned away from the mode's view
 
-  // --m2-menu: 1 (user, 2026-11-10): the Search and Downloads rows at the top of the list; the class m2-menu-on on the
+  // --m2-menu: 1: the Search and Downloads rows at the top of the list; the class m2-menu-on on the
   // grid, set again on every resize (the styles page sends one after a style is chosen)
   var menuNav = document.querySelector('.m2-nav'), menuSearch = document.getElementById('m2-search'),
       menuDl = document.getElementById('m2-menu-dl'), menuDlButton = document.getElementById('m2-menu-dl-button'),
@@ -658,7 +657,7 @@ html .m2-list-shut #m2-split { left: 0; }
     moved = true;
     draw();
   }
-  // fits the map to the view, no space around it (user, 2026-10-22, as on the Colours page)
+  // fits the map to the view, no space around it
   function fitZoom() {
     var s = size(current);
     return Math.min(view.clientWidth / s.w, view.clientHeight / s.h);
@@ -740,7 +739,7 @@ html .m2-list-shut #m2-split { left: 0; }
     if (e.target.closest('.m2-info')) return; // the panel over the map scrolls
     var r = view.getBoundingClientRect();
     // a map window taller than the browser window (dragged past the bottom edge): the wheel scrolls the page, as the
-    // map covers most of it and the page froze (user, 2026-11-11); Ctrl or Cmd with the wheel, a pinch on a trackpad
+    // map covers most of it and the page froze; Ctrl or Cmd with the wheel, a pinch on a trackpad
     // (sent as the wheel with Ctrl) and the zoom buttons still zoom
     if (!e.ctrlKey && !e.metaKey && r.height > window.innerHeight + 1) return;
     e.preventDefault();
@@ -806,11 +805,11 @@ html .m2-list-shut #m2-split { left: 0; }
   window.addEventListener('resize', draw);
   // the view's height: from its top to the bottom of the window, less the download row, so the map
   // takes all the room the page leaves and the download row stays in sight under it whatever the
-  // header above (2026-11-06). The separator under it (user, 2026-11-09, in place of the grip in its corner) sets
+  // header above (2026-11-06). The separator under it sets
   // another height, kept in this browser; a double click on it gives the page's height back
   var autoH = null; // the room under it: the setting --m2-below-view (56 px), read each time so a style can change it
   // with the menu (--m2-menu) a height of its own, so a height dragged without it never keeps the room under the map the
-  // menu frees (user, 2026-11-10: "use the space at the bottom")
+  // menu frees
   var heightKey = null, userH = null;
   function viewHeight() {
     var k = 'atlas-view-height:' + (setting('menu') ? 'menu:' : '') + location.pathname;
@@ -821,8 +820,7 @@ html .m2-list-shut #m2-split { left: 0; }
     var ROW = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--m2-below-view')) || 56;
     var top = (view.getBoundingClientRect().top + window.scrollY) / pz();
     // the height dragged by the reader, from 300 px up to twice the window's height, the page scrolling; nothing under
-    // the map is hidden, the download row, the title and the text follow it (user, 2026-11-11: "it simply increases
-    // the size of the window"; until then the row, title and text went out of sight at the bottom edge, 2026-11-09)
+    // the map is hidden, the download row, the title and the text follow it
     if (userH && setting('separators') && setting('separator-below')) { autoH = view.style.height = Math.round(Math.max(300, Math.min(userH, 2 * window.innerHeight / pz()))) + 'px'; return; }
     autoH = Math.round(Math.max(300, window.innerHeight / pz() - top - ROW)) + 'px';
     view.style.height = autoH;
@@ -834,8 +832,7 @@ html .m2-list-shut #m2-split { left: 0; }
     hs.id = 'm2-split-h'; hs.appendChild(grip);
     grip.title = 'Drag to change the height of the map window; it stops at the bottom of the window: scroll the page a little and drag again to go further; a double click gives the usual height';
     view.parentNode.insertBefore(hs, view.nextSibling);
-    // only the reader's own moves change the height (user, 2026-11-11: "only when you move, it moves"; the growing on by
-    // itself past the window's bottom edge, of the same day, removed): the lower edge follows the pointer's place on the
+    // only the reader's own moves change the height: the lower edge follows the pointer's place on the
     // page, up to twice the window's height
     grip.addEventListener('pointerdown', function (e) {
       if (e.button !== 0) return;
@@ -845,7 +842,7 @@ html .m2-list-shut #m2-split { left: 0; }
       drag = { y: e.clientY + window.scrollY, h: r.height / pz(), moved: false, cy: e.clientY,
         edge: r.bottom < window.innerHeight - 1 ? (window.innerHeight + window.scrollY - r.top - window.scrollY) / pz() : null };
     });
-    // the snap (user, 2026-11-11: "snap at the end of the screen, and then you can still move down"): a map that ends
+    // the snap: a map that ends
     // above the window's bottom edge, dragged down, stops on that edge (taken from 20 px before it, user 2026-11-11; was 16) for this drag; the
     // download row, title and text stay under it, a scroll away. To go further the reader scrolls the page a little and
     // drags again: a map that already reaches the edge follows the pointer freely
@@ -981,7 +978,7 @@ html .m2-list-shut #m2-split { left: 0; }
   var info = document.getElementById('m2-info'), pin = document.getElementById('m2-pin');
   var nodes = null, sel = null, member = -1; // member: the family member shown, -1 for the cards
   // set by the separator beside the panel: brings a panel the reader dragged out of sight back, so a click on an
-  // item of the map shows its annotation even then (user, 2026-11-10)
+  // item of the map shows its annotation even then
   var reopenInfo = function () {};
   var KIND = { Macromolecule: 'Protein', SimpleChemical: 'Simple molecule', NucleicAcidFeature: 'Gene', Complex: 'Complex',
     Process: 'Process', OmittedProcess: 'Omitted process', UncertainProcess: 'Uncertain process', Association: 'Association', Dissociation: 'Dissociation' };
@@ -1015,7 +1012,7 @@ html .m2-list-shut #m2-split { left: 0; }
     var rs = document.createElement('div'), key = 'atlas-info-width:' + location.pathname, drag = null;
     rs.id = 'm2-split-r'; rs.title = 'Drag to change the width of the panel; double-click for the usual width';
     grid.appendChild(rs);
-    // under 60 px the panel is out of sight (user, 2026-11-09: "should be able to close up to the right edge"), the
+    // under 60 px the panel is out of sight, the
     // separator stays at the map's right edge while a molecule is chosen; a click brings the panel back
     var shut = false, lastW = null;
     function setW(w, save) {
@@ -1120,7 +1117,7 @@ html .m2-list-shut #m2-split { left: 0; }
       var b = n.box;
       if (x >= b[0] && x <= b[0] + b[2] && y >= b[1] && y <= b[1] + b[3] && (!best || b[2] * b[3] < best.box[2] * best.box[3])) best = n;
     });
-    sel = setting('click-closes') && best === sel ? null : best; // with --m2-click-closes a second click unselects (user, 2026-11-09)
+    sel = setting('click-closes') && best === sel ? null : best; // with --m2-click-closes a second click unselects
     member = -1;
     renderInfo();
     if (sel) reopenInfo();
@@ -1169,7 +1166,7 @@ html .m2-list-shut #m2-split { left: 0; }
     if (sel.reaction) { reaction(sel); return; }
     if (!family) {
       // the symbol also where the title is the symbol (AKT1), so the line always looks the same
-      // (user, 2026-10-18)
+      //
       identity(p['HGNC symbol'], p['Full name']);
       ptm(p);
       record(p);
@@ -1217,7 +1214,7 @@ html .m2-list-shut #m2-split { left: 0; }
     record(mp);
   }
   // a process: its reaction in one line, its modifiers, then its references, each a citation with its
-  // PUBMED link (user, 2026-10-27; node property References, scripts/make_maps.py)
+  // PUBMED link
   function reaction(n) {
     var r = n.reaction;
     info.appendChild(el('p', null, r['in'].join(' + ') + ' \u2192 ' + r.out.join(' + ')));
@@ -1227,7 +1224,7 @@ html .m2-list-shut #m2-split { left: 0; }
       q.appendChild(el('span', null, r.by.join(', ')));
       info.appendChild(q);
     }
-    // the cells that carry the step and where in the cell, where a build gives them (user, 2026-11-02)
+    // the cells that carry the step and where in the cell, where a build gives them
     [['site', 'Site: '], ['cells', 'Cells: ']].forEach(function (f) {
       if (!n[f[0]]) return;
       var q = el('p');
@@ -1254,7 +1251,7 @@ html .m2-list-shut #m2-split { left: 0; }
   function props(list) { var p = {}; list.forEach(function (kv) { p[kv[0]] = kv[1]; }); return p; }
   // under the title, one line: gene symbol (HGNC, bold) and full name (UniProt), "PLA2G4A, cytosolic
   // phospholipase A2"; in a family member the same line, then its note; the names from one
-  // source, UniProt: HGNC's previous and alias symbols only in the search (user, 2026-10-17)
+  // source, UniProt: HGNC's previous and alias symbols only in the search
   function identity(sym, name) {
     if (!sym && !name) return;
     // the name's capital goes after a symbol (Cytosolic -> cytosolic), not in ATP or cAMP
@@ -1267,7 +1264,7 @@ html .m2-list-shut #m2-split { left: 0; }
 
   // the node's post-translational modifications, which the map shows only as symbols (P): one
   // line per site, right after the identity line, no heading; the notes are not shown, as most
-  // nodes have none (user, 2026-10-17)
+  // nodes have none
   // UniProt's enzyme follows a site where UniProt has one with experimental evidence
   // (scripts/make_maps.py, user, 2026-10-18)
   function ptm(p) {
@@ -1298,10 +1295,10 @@ html .m2-list-shut #m2-split { left: 0; }
   }
   // one protein's or metabolite's record: names and location, the longer texts under a +, then the database links
   function record(p) {
-    // the names and the location as text, the longer texts under a + (user, 2026-10-17)
+    // the names and the location as text, the longer texts under a +
     ['Alternative names', 'Synonyms', 'Location'].forEach(function (n) { line(p, n); });
     ['Formula', 'Function', 'Definition'].forEach(function (n) { fold(p, n); });
-    // the HGNC symbol, and not the HGNC ID, which opens the same page (user, 2026-10-17)
+    // the HGNC symbol, and not the HGNC ID, which opens the same page
     var ids = IDS.filter(function (n) { return p[n] && !(n === 'HGNC' && p['HGNC symbol']); });
     if (!ids.length) return;
     info.appendChild(el('h4', null, 'Annotations'));
@@ -1330,7 +1327,7 @@ html .m2-list-shut #m2-split { left: 0; }
   // has several maps, as in Glycogen metabolism (muscle)
   function label(m) { return m.topic + (m.tab ? ' (' + m.tab + ')' : ''); }
   var closed = {}; // groups closed by the reader, by name
-  // remembered in the reader's browser, one set per atlas page (user, 2026-11-01: the view as the reader left it)
+  // remembered in the reader's browser, one set per atlas page
   var closedKey = 'atlas-closed:' + location.pathname;
   try { closed = JSON.parse(localStorage.getItem(closedKey) || '{}') || {}; } catch (e) { closed = {}; }
   function saveClosed() { try { localStorage.setItem(closedKey, JSON.stringify(closed)); } catch (e) {} }
@@ -1371,15 +1368,14 @@ html .m2-list-shut #m2-split { left: 0; }
   }
   var moving = null; // {group: name} or {map: id, group: name} while dragging
   // in the development mode (include ... mode="development"), or with drag=true (a page that wants it in the
-  // presentation mode, the styles page): a published site's viewer stays a fixed list for reading the maps (user, 2026-11-08)
+  // presentation mode, the styles page): a published site's viewer stays a fixed list for reading the maps
   // groups and maps reordered by dragging: in development mode, and in presentation mode with drag=true on the include
-  // (the styles page). Only with Shift held (user, 2026-11-09: so a click or a scroll never moves a row by accident)
+  // (the styles page). Only with Shift held
   var ARRANGE = DEV || false;
   if (!ARRANGE) order = {};
   // Dragging with the pointer (mouse, pen or finger), not the browser's drag and drop: a list row is a button, and
-  // some browsers (Firefox) never start a native drag on a button (user, 2026-11-08: "the items in the list are still
-  // not draggable"). A press that moves more than 5 px drags the row; a press that does not is a click as before.
-  // A map moves only among the maps of its own group, a group among the groups (user, 2026-11-08). The order is the
+  // some browsers (Firefox) never start a native drag on a button. A press that moves more than 5 px drags the row; a press that does not is a click as before.
+  // A map moves only among the maps of its own group, a group among the groups. The order is the
   // reader's, kept in this browser; the site's order never changes.
   var press = null, swallow = false;
   if (ARRANGE) {
@@ -1617,7 +1613,7 @@ html .m2-list-shut #m2-split { left: 0; }
     });
     if (!shown.length && !mols.length) box.appendChild(el('div', 'm2-none', index && index.length || !q ? 'No match' : 'Searching…'));
     // keep the chosen map visible when the list scrolls, with about one and a half items in sight above and below it,
-    // so moving up or down the list shows where it goes next (user, 2026-11-09)
+    // so moving up or down the list shows where it goes next
     box.scrollTop = keep;
     var on = box.querySelector('.m2-on');
     if (on && box.scrollHeight > box.clientHeight) {
@@ -1758,7 +1754,7 @@ html .m2-list-shut #m2-split { left: 0; }
   // The list is asked for again every 30 s while the page is in view and whenever it comes back into view
   // ("no-cache": the browser checks with the server, a short "not modified" when nothing changed). A map added since
   // the page opened appears in the list and loads in the background; the map on screen, if it changed, is swapped
-  // for its new version in place (user, 2026-11-08: "when new map/module is added i do not see it until renew the page")
+  // for its new version in place
   var listText = '';
   function listVer() {  // the search index's version: a hash of the list, which holds every map's v
     for (var h = 0, i = 0; i < listText.length; i++) h = (h * 31 + listText.charCodeAt(i)) | 0;
