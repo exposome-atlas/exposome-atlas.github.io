@@ -306,6 +306,11 @@ html .m2-list-shut #m2-split { left: 0; }
   .m2-draft.m2-white, .m2-draft.m2-copy { color: var(--m2-faint); border-color: #bbb; }
   /* image error: red, the map's images could not be drawn from its current GraphML
      (scripts/make_images.py, user 2026-10-17) */
+  /* the model-ready step a map has reached: tag and name in green */
+  .m2-draft.m2-mr { color: #2e7d32; border-color: #2e7d32; }
+  .m2-mr .m2-name { color: #2e7d32; }
+  .m2-on .m2-draft.m2-mr { color: var(--m2-on-accent); background: transparent; border-color: var(--m2-on-accent); }
+  .m2-on.m2-mr .m2-name { color: var(--m2-on-accent); }
   .m2-draft.m2-error { color: var(--m2-error); border-color: var(--m2-error); }
 
   .m2-item.m2-sub { margin-left: 14px; width: calc(100% - 14px); }
@@ -481,11 +486,16 @@ html .m2-list-shut #m2-split { left: 0; }
     'draft-ext': ['<span class="m2-draft m2-ext"><span>draft</span></span>', 'Proposed, not drawn from the literature yet'],
     'copy': ['<span class="m2-draft m2-copy"><span>copy</span></span>', 'Copy of the official map, for comparison']
   };
+  var MR_ICONS = {
+    'm1pd': ['<span class="m2-draft m2-mr"><span>m1pd</span></span>', 'Model-ready, step 1 of 3: PD map with its feedback loops closed and its AND and OR logic stated'],
+    'm2af': ['<span class="m2-draft m2-mr"><span>m2af</span></span>', 'Model-ready, step 2 of 3: Activity Flow map from the literature beside it'],
+    'm3b': ['<span class="m2-draft m2-mr"><span>m3b</span></span>', 'Model-ready, step 3 of 3: Boolean model checked']
+  };
   // a red tag when the map's images could not be drawn from its current GraphML (make_images.py)
   var ERROR_ICON = '<span class="m2-draft m2-error"><span>image error</span></span>';
   var DL_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5"/><path d="M4 15v5h16v-5"/></svg>';
   var EXT_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>';
-  var BUILD = '?v=1796774624';
+  var BUILD = '?v=1796774880';
   var STANDARD = 0.675, MIN = 0.08, MAX = 4, KEEP = 80; // KEEP: pixels of map kept in view
   // how a map opens: 'fit' (the default) or 'read' at the standard zoom. Set by the mode
   // button and remembered by the browser where it can
@@ -1579,7 +1589,7 @@ html .m2-list-shut #m2-split { left: 0; }
         heading(group, shut);
       }
       if (shut) return;
-      var b = el('button', 'm2-item m2-map' + (m.group ? ' m2-sub' : '') + (m.tag === 'draft-ext' ? ' m2-ext' : '') + (m === (chosen || current) ? ' m2-on' : ''));
+      var b = el('button', 'm2-item m2-map' + (m.group ? ' m2-sub' : '') + (m.tag === 'draft-ext' ? ' m2-ext' : '') + (MR_ICONS[m.mr] ? ' m2-mr' : '') + (m === (chosen || current) ? ' m2-on' : ''));
       b.appendChild(el('span', 'm2-name', label(m)));
       b.type = 'button';
       b.setAttribute('data-id', m.id);
@@ -1589,6 +1599,8 @@ html .m2-list-shut #m2-split { left: 0; }
       if (m.kind === 'drug') { b.insertAdjacentHTML('beforeend', DRUG_ICON); tips.push('Drug action mechanism map'); }
       var tag = TAG_ICONS[m.tag];
       if (tag) { b.insertAdjacentHTML('beforeend', tag[0]); tips.push(tag[1]); }
+      var mr = MR_ICONS[m.mr];
+      if (mr) { b.insertAdjacentHTML('beforeend', mr[0]); tips.push(mr[1]); }
       if (m.imageError) { b.insertAdjacentHTML('beforeend', ERROR_ICON); tips.push('Images not made from the current GraphML'); }
       b.title = tips.join(', ');
       b.addEventListener('click', function () { go(m.id); });
