@@ -5,6 +5,7 @@ header: Expo atlas   # the name in the site header (_layouts/picker.html)
 description: ""
 google_analytics:
 baseurl: ""
+map_ids: yes
 # Where the maps are kept (README.md, three setups). As it is (setup 2): in the private data repository NAME-data,
 # only the maps published with Publish shown on the site. Delete the # at the start of one of the two lines below for
 # another setup.
