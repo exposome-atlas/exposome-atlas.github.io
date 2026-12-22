@@ -1,0 +1,66 @@
+[
+{
+"id": "site-and-my-maps",
+"name": "Default",
+"file": "default-edit.css",
+"flow": "spaces",
+"main": true,
+"top": true
+},
+{
+"id": "default-panel-code",
+"name": "Default Code",
+"file": "default-panel-code.css"
+},
+{
+"id": "default-panel-code-linen",
+"name": "Default Code Linen",
+"file": "default-panel-code-linen.css"
+},
+{
+"id": "default-panel-slate",
+"name": "Default Slate",
+"file": "default-panel-slate.css"
+},
+{
+"id": "default-panel-grey",
+"name": "Default Grey",
+"file": "default-panel-grey.css"
+},
+{
+"id": "reactome2",
+"name": "Reactome Scroll",
+"file": "reactome2.css",
+"mimic": true
+},
+{
+"id": "reactome-scroll-panel",
+"name": "Reactome Scroll Right Panel",
+"file": "reactome-scroll-panel.css",
+"mimic": true
+},
+{
+"id": "reactome",
+"name": "Reactome Fixed",
+"file": "reactome.css",
+"mimic": true
+},
+{
+"id": "reactome-fixed-blue",
+"name": "Reactome Fixed Blue",
+"file": "reactome-fixed-blue.css",
+"mimic": true
+},
+{
+"id": "minerva",
+"name": "MINERVA",
+"file": "minerva.css",
+"mimic": true
+},
+{
+"id": "default-edit",
+"name": "Default Edit",
+"file": "default-edit.css",
+"hidden": true
+}
+]

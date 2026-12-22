@@ -1,0 +1,60 @@
+# A map site made from the viewer's template. name: the site's name in the tab and the header; description: one line
+# under it. The address comes from the repository by itself.
+name: Expo atlas
+header: Expo atlas   # the name in the site header (_layouts/picker.html)
+description: ""
+google_analytics:
+baseurl: ""
+# Where the maps are kept (README.md, three setups). As it is (setup 2): in the private data repository NAME-data,
+# only the maps published with Publish shown on the site. Delete the # at the start of one of the two lines below for
+# another setup.
+#repositories: one   # setup 1: no data repository; every map kept in this repository, public as it is saved
+#publish: all        # setup 3: every map of the data repository drawn onto the site
+
+collections:
+  # one file per map in _maps/, written by build.py, published as /data/<name>/ (JSON), read by the atlas page
+  maps:
+    output: true
+    permalink: /data/:name/
+
+defaults:
+  # kept out of search engines while it is being built (noindex in _includes/meta.html)
+  - scope:
+      path: ""
+    values:
+      noindex: true
+  - scope:
+      type: maps
+    values:
+      layout: map-data
+
+permalink: /:title/
+kramdown:
+  input: GFM
+sass:
+  style: :expanded
+exclude:
+  - README.md
+  - VERSION
+  - build.py
+  - maps
+  - published
+  # renderers/ is published for its JavaScript, which the editor runs in the browser and the build through Node; the
+  # rules pages are for reading the code
+  - renderers/yrender/rules.md
+  - renderers/converter/cdrender-rules.md
+  - renderers/converter/cd_edit-rules.md
+  - renderers/layout/complex_pack-rules.md
+  - renderers/layout/snap_grid-rules.md
+  - renderers/layout/tidy-rules.md
+  - renderers/render.js
+  - databases.py
+  - cache
+  - tests
+  - package.json
+  - package-lock.json
+  - node_modules
+# the top bar's links (_includes/site-header.html)
+nav:
+  - name: Atlas
+    url: /
