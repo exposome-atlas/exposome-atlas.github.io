@@ -40,6 +40,8 @@ exclude:
   - build.py
   - maps
   - published
+  - places.tsv   # the data repository's folders and order of the maps (places.js), read by the build, never published
+  - places.js   # its reader and writer, run by the build through Node
   # renderers/ is published for its JavaScript, which the editor runs in the browser and the build through Node; the
   # rules pages are for reading the code
   - renderers/yrender/rules.md
