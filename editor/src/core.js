@@ -12,7 +12,7 @@ import { findHidden, hiddenWords } from './hidden.js';
 import { ask } from './say.js';
 import { markOff, markOn, msgNow, msgSetup, noteSay, say, sayFolder, sayWait, settle as msgSettle, windowSay } from './msgs.js';
 import { outboxAll, outboxDone, outboxFresh, outboxGet, outboxKeep, outboxLoad } from './outbox.js';
-import { diskDir, diskSync, groupMade, draftDrop, draftPut, folder, folderFile, folderForget, folderSet, keepBeside, keepOther, keptNow, listGo, mine, mineAdd, mineIn, mineMatch, minePut, moveOut, opsDrain, opsIds, toMove, openZipFolder, savedMine, toGh, upAll, upRun, privOff, privRead, privSaved, privSoon } from './own.js';
+import { fromAdopt, diskDir, diskSync, groupMade, draftDrop, draftPut, folder, folderFile, folderForget, folderSet, keepBeside, keepOther, keptNow, listGo, mine, mineAdd, mineIn, mineMatch, minePut, moveOut, opsDrain, opsIds, toMove, openZipFolder, savedMine, toGh, upAll, upRun, privOff, privRead, privSaved, privSoon } from './own.js';
 
     // ---------- the editor's shared core (editor/src/core.js) ----------
     // Moves only: nodes and bend points of a map, nudged in the map window. A CellDesigner map is edited as the GraphML
@@ -768,7 +768,8 @@ import { diskDir, diskSync, groupMade, draftDrop, draftPut, folder, folderFile, 
           });
         });
       }).then(function () { if (news) V.refreshMine(); }, function () {})
-        .then(function () { return diskSync(null, true); });   // a map moved while the folder was not allowed (or before the folder followed the list): its file into its group's folder
+        .then(function () { return diskSync(null, true); })   // a map moved while the folder was not allowed (or before the folder followed the list): its file into its group's folder
+        .then(function () { return fromAdopt(false); });   // copies from GitHub read in another browser (or after its data was cleared): their link from the folder's record (own.js)
     }
     // a file in the folder named as a site's map that this browser holds no change of and did not write (another
     // browser, a profile, site data cleared): read as that map edited when it differs from the site's own text; the
@@ -962,7 +963,10 @@ import { diskDir, diskSync, groupMade, draftDrop, draftPut, folder, folderFile, 
         keptFrame = g;
         try { parse(); render(); paint(); } catch (e) {}
       }
-      var say = function (at) { if (at) console.warn('Editor error at ' + at + ': ' + msg.split('\n')[0]); if (on) warn('Something went wrong (' + msg.split('\n')[0] + ')' + (back ? '. The map is back to your last change.' : '.')); };
+      // a fault inside the code (a reader's Python-like words, the script engine's own errors) is said in plain words, its
+      // own words in the console only; a message written for the person (a refusal, a thrown text) is shown as it is
+      var inner = /^[A-Z]\w*Error: |^Error constructing the DOM|^NamespaceError/.test(msg) || /^(TypeError|ReferenceError|RangeError|SyntaxError|InternalError)$/.test(err && err.name || '');
+      var say = function (at) { console.warn('Editor error' + (at ? ' at ' + at : '') + ': ' + msg.split('\n')[0]); if (on) warn('Something went wrong' + (inner ? ': the editor could not make this change' : ' (' + msg.split('\n')[0] + ')') + (back ? '. The map is back to your last change.' : '.')); };
       where(stack).then(say, function () { say(''); });   // its place in the sources goes to the console, the person reads the message alone
     }
     function where(stack) {   // the first line of the stack in the editor's or a renderer's code, as file:line of its sources
@@ -991,10 +995,24 @@ import { diskDir, diskSync, groupMade, draftDrop, draftPut, folder, folderFile, 
       try { return !!localStorage.getItem('atlas-where-asked') || (navigator.webdriver && !localStorage.getItem('atlas-where-test')); } catch (e) { return true; }
     }
     function markAsked() { try { localStorage.setItem('atlas-where-asked', '1'); } catch (e) {} }
+    // what the token field says: the token's kind, with GitHub's page that makes one, the repositories and the permissions
+    // the editor uses (saving into the data, starting the site's build); a classic token (ghp_) is warned of, not refused,
+    // as it reaches every repository of its owner
+    function tokHow() {
+      var r = [repo(), siteRepo()].filter(function (x, k, a) { return x && a.indexOf(x) === k; });
+      return 'A <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">fine-grained token</a>' + (r.length ? ' for ' + r.map(function (x) { return escTok(x); }).join(' and ') : '') + ', with Contents and Actions read and write. It stays in this browser.';
+    }
+    function escTok(t) { return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'); }
+    function tokWatch(input, note) {   // the warning under a field while a classic token is in it
+      var f = function () { note.hidden = !/^ghp_/.test(input.value.trim()); };
+      input.addEventListener('input', f); f();
+    }
+    function tokClassic() { return 'This is a classic token: it can reach every repository of your account. A fine-grained token for these repositories alone is safer.'; }
     function ghAgain() { ghWant = true; ghForm(true); }   // direct: the refused token may still be stored, so buttons() would not count this a visitor
     function ghForm(show) {   // the token field: shown while editing a map of this site with no token
       var f = box.querySelector('#m2-ed-gh');
       f.hidden = !show;
+      if (show) f.querySelector('.m2-set-note').innerHTML = tokHow();
       box.querySelector('#m2-ed-gh-off').hidden = show || !repo();   // from every place (GitHub, a folder, this browser), but not beside the token field, the way to GitHub there
     }
 
@@ -2308,9 +2326,11 @@ import { diskDir, diskSync, groupMade, draftDrop, draftPut, folder, folderFile, 
     }
     // the token: pasted once, checked against the repository, kept in this browser only (localStorage)
     function __run24() {   // run at start, in order (__start)
+    var ghc = document.createElement('p'); ghc.className = 'm2-set-note m2-tok-classic'; ghc.textContent = tokClassic(); box.querySelector('#m2-ed-gh-go').before(ghc);
+    tokWatch(box.querySelector('#m2-ed-gh-token'), ghc);
     box.querySelector('#m2-ed-gh-go').addEventListener('click', function () {
       var v = box.querySelector('#m2-ed-gh-token').value.trim();
-      if (!v) return;
+      if (!v) return;   // a classic token is said under the field (tokWatch), and taken
       connect(v).catch(function (e) { warn(e === 'keep' ? 'This browser cannot store the token.' : /^The token/.test(e) ? e : 'The token was not accepted (' + e + ').'); ghAgain(); });
     });
     }
@@ -2404,10 +2424,10 @@ import { diskDir, diskSync, groupMade, draftDrop, draftPut, folder, folderFile, 
         '<button type="button" class="m2-ask-i m2-ask-nowi m2-itip" aria-label="About where maps are saved now" data-info="' + esc(about[from]) + '" aria-expanded="false">' + info + '</button>';
       var cards = first ? (canFolder ? cFolder + cGh + cBrowser : cBrowser + cGh + cFolder) : from === 'gh' ? (canFolder && !n ? '' : cFolder) + cBrowser : from === 'folder' ? cGh + cBrowser : cFolder + cGh;
       var head = first ? 'Where should your maps be saved?' : 'Switch where maps are saved', nowP = first ? '' : '<p class="m2-ask-now">Now: ' + now + '</p>';
-      // GitHub from a folder or this browser: a second step asking for the token, with nothing else said
+      // GitHub from a folder or this browser: a second step asking for the token, with its kind, repositories and permissions
       w.innerHTML = '<div class="m2-ask-pick"><h3 id="m2-ask-h">' + head + '</h3>' + nowP + cards +
         '<p class="m2-ask-say" hidden></p><button type="button" class="m2-ask-no">Cancel</button></div>' +
-        '<div class="m2-ask-tok" hidden><h3 id="m2-ask-th">Work on GitHub</h3><input type="password" class="m2-ask-tin" placeholder="GitHub token" autocomplete="off" aria-label="GitHub token"><button type="button" class="m2-ask-go">Connect</button><p class="m2-ask-say" hidden></p><button type="button" class="m2-ask-no">Back</button></div>' +
+        '<div class="m2-ask-tok" hidden><h3 id="m2-ask-th">Work on GitHub</h3><p class="m2-ask-how">' + tokHow() + '</p><input type="password" class="m2-ask-tin" placeholder="GitHub token" autocomplete="off" aria-label="GitHub token"><p class="m2-ask-how m2-tok-classic" hidden>' + tokClassic() + '</p><button type="button" class="m2-ask-go">Connect</button><p class="m2-ask-say" hidden></p><button type="button" class="m2-ask-no">Back</button></div>' +
         '<div class="m2-ask-busy" hidden><h3></h3><div class="m2-ask-bar"><i></i></div><p class="m2-ask-say"></p></div>' +
         '<div class="m2-ask-done" hidden><h3></h3><p>Every change is saved in this folder. GitHub is unchanged.</p><button type="button" class="m2-ask-ok">OK</button></div>';
       veil.appendChild(w); document.body.appendChild(veil);
@@ -2440,6 +2460,7 @@ import { diskDir, diskSync, groupMade, draftDrop, draftPut, folder, folderFile, 
         close(from === 'folder' ? function () { folderForget().then(function () { folderOk = null; buttons(); localBox(); V.refreshMine(); }); } : null);
       });
       var tsay = tok.querySelector('.m2-ask-say'), tin = tok.querySelector('.m2-ask-tin'), tgo = tok.querySelector('.m2-ask-go');
+      tokWatch(tin, tok.querySelector('.m2-tok-classic'));
       if (gh) gh.addEventListener('click', function () { pick.hidden = true; tok.hidden = false; w.setAttribute('aria-labelledby', 'm2-ask-th'); tin.focus(); });
       tok.querySelector('.m2-ask-no').addEventListener('click', function () { tok.hidden = true; tsay.hidden = true; pick.hidden = false; w.setAttribute('aria-labelledby', 'm2-ask-h'); gh.focus(); });   // Back: to the choices
       var go = function () {   // the Edit window's own connect; refused, said here and the window stays
@@ -3471,8 +3492,12 @@ import { diskDir, diskSync, groupMade, draftDrop, draftPut, folder, folderFile, 
       // (no blue band under the line): its
       // own group (a CellDesigner line's, not its white halo's), or the copy following a move; a glyph lit the same.
       // Before the editor's drawing is in the page, a thin blue line over the map
+      // the copies by their original, read once per paint (a select-all on Recon2 lights 5,535 reactions: a scan of
+      // every copy per lit line froze the page)
+      var copiesOf = null;
       var blueG = function (g) {
-        var cs = shared.copies.filter(function (c) { return c[1] === g; });
+        if (!copiesOf) { copiesOf = new Map(); shared.copies.forEach(function (c) { var l = copiesOf.get(c[1]); if (l) l.push(c); else copiesOf.set(c[1], [c]); }); }
+        var cs = copiesOf.get(g) || [];
         if (cs.length) cs.forEach(function (c) { if (c[0].classList) c[0].classList.add('m2-ed-blue'); }); else g.classList.add('m2-ed-blue');   // a line drawn in more pieces: the pieces after the first stand in as empty comments (drawing.js yLines)
       };
       hlE.forEach(function (k) {
@@ -3863,7 +3888,7 @@ import { diskDir, diskSync, groupMade, draftDrop, draftPut, folder, folderFile, 
       shared.selN = [i]; mv = moving();
       try { snapNode(d); } finally { shared.selN = s0; mv = m0; snapMemo = null; }
       var kind = function (q) { return q.arc != null ? 'arc' : q.c ? 'centre' : q.s ? 'side' : q.mid || q.rep ? 'gap' : q.mir ? 'mirror' + q.mir.side : q.ofs ? 'next' : '?'; };
-      return { dx: d.dx, dy: d.dy, x: (d.wx || []).map(kind), y: (d.wy || []).map(kind).concat(d.slant ? d.slant.map(function (q) { return q.axis ? 'axis-turned' : 'mirror-turned'; }) : []), turned: d.slant || null };
+      return { dx: d.dx, dy: d.dy, marks: d.marks.length, x: (d.wx || []).map(kind), y: (d.wy || []).map(kind).concat(d.slant ? d.slant.map(function (q) { return q.axis ? 'axis-turned' : 'mirror-turned'; }) : []), turned: d.slant || null };
     };
     window.m2EditSel = function () { return shared.selN.map(function (i) { return nodes2[i] && nodes2[i].id; }).sort(); };   // the nodes selected, by id, read by the tests (tests/clip-select.js)
     window.m2EditSelE = function () { return shared.selE.map(function (k) { return edges2[k] && edges2[k].id; }).sort(); };   // the lines selected, by id (tests/limits-line.js)
@@ -4149,6 +4174,27 @@ import { diskDir, diskSync, groupMade, draftDrop, draftPut, folder, folderFile, 
       d.marks.push([pt2(O[h], at), pt2(c[h], at)]);
       d.ext.push([pt2(O[h], O[w]), pt2(O[h], at + 4 * sd)], [pt2(c[h], sd > 0 ? b[w] + b[w + 2] : b[w]), pt2(c[h], at + 4 * sd)]);
     }
+    function frameMark(d, O, al, ac, c, b) {   // offMark in a frame turned at any angle: from O to c along al, beside the participant (box b) along ac
+      var v = [c[0] - O[0], c[1] - O[1]], t = v[0] * al[0] + v[1] * al[1], w = v[0] * ac[0] + v[1] * ac[1];
+      if (Math.abs(t) < 1) return;
+      var sd = w >= 0 ? 1 : -1, half = Math.abs(ac[0]) * b[2] / 2 + Math.abs(ac[1]) * b[3] / 2, at = w + sd * (half + GAP_OUT);
+      var P = function (a1, a2) { return [O[0] + a1 * al[0] + a2 * ac[0], O[1] + a1 * al[1] + a2 * ac[1]]; };
+      d.marks.push([P(0, at), P(t, at)]);
+      d.ext.push([O, P(0, at + 4 * sd)], [P(t, w + sd * half), P(t, at + 4 * sd)]);
+    }
+    // a mirror held on a turned process or a process on a circle (q.F its frame): the two equal distances from the
+    // process's centre, to the partner and to the node (its box nb at the place reached), along the axis the mirror line
+    // crosses, marked as the equal gaps; the line's own place, inside the node at the full mirror, shows nothing there
+    function mirrorMarks(d, used, at, nb) {
+      d.marks = d.marks || []; d.ext = d.ext || [];
+      used.forEach(function (q) {
+        var F = q.F;
+        if (!F || q.axis) return;
+        var al = Math.abs(q.dir[0] * F.n[0] + q.dir[1] * F.n[1]) > 0.5 ? F.u : F.n, ac = al === F.u ? F.n : F.u;   // a line along one axis holds the place along the other
+        frameMark(d, F.O, al, ac, q.c, boxOf(q.m));
+        frameMark(d, F.O, al, ac, at, nb);
+      });
+    }
     function snapNode(d) {
       d.guides = []; d.lines = []; d.marks = []; d.ext = []; d.crosses = [];
       var T = 6 / V.z, b0 = boxOf(d.n), cand = { x: [], y: [] }, moved = mv.n, up = new Set();
@@ -4226,13 +4272,14 @@ import { diskDir, diskSync, groupMade, draftDrop, draftPut, folder, folderFile, 
         var F = procFrame(j);
         if (!F) return;
         if (!levelFrame(F)) {   // its partners' mirrored and own places, and the cross axis itself (a level process's upright centre line, turned)
-          slant = slant.concat(mirrorLines(d.n, j, F, true));
+          slant = slant.concat(mirrorLines(d.n, j, F, true).map(function (q) { q.F = F; return q; }));
           slant.push({ R: F.O, dir: F.n, ax: 'a', side: 0, c: F.O, m: j, axis: true });
           return;
         }
         var hz = Math.abs(F.u[0]) > 0.5;
         mirrorLines(d.n, j, F, false).forEach(function (q) {
           var ax = (q.ax === 'a') === hz ? 'x' : 'y';
+          q.O = F.O;   // the process's centre: the equal distances marked from it
           add(ax, ax === 'x' ? cx : cy, q.R[ax === 'x' ? 0 : 1], q.side === 1 ? 2 : 2.5, { mir: q });
         });
       });
@@ -4260,10 +4307,15 @@ import { diskDir, diskSync, groupMade, draftDrop, draftPut, folder, folderFile, 
       var dist = function (p) { return Math.abs(p[0][0] + p[1][0] + (p[0][2] + p[1][2]) / 2 - 2 * F[0] - F[2]) + Math.abs(p[0][1] + p[1][1] + (p[0][3] + p[1][3]) / 2 - 2 * F[1] - F[3]); };
       ['x', 'y'].forEach(function (ax) {
         var h = ax === 'x' ? 0 : 1, w = 1 - h;
-        var gaps = [], rep = [];
+        var gaps = [], rep = [], near = null;
         (d['w' + ax] || []).forEach(function (q) {
           if (q.arc != null) { var P = ports(q.arc); d.guides.push([P[q.end], P[q.to]]); return; }
-          if (q.mir) { mirrorShow(d, [q.mir], [F[0] + F[2] / 2, F[1] + F[3] / 2]); return; }
+          if (q.mir) {   // the mirror line; the partner nearest the node kept for the equal distances (below)
+            var mc = [F[0] + F[2] / 2, F[1] + F[3] / 2], dm = Math.hypot(q.mir.c[0] - mc[0], q.mir.c[1] - mc[1]);
+            mirrorShow(d, [q.mir], mc);
+            if (!near || dm < near.d) near = { q: q.mir, d: dm, c: mc };
+            return;
+          }
           if (q.ofs) { offMark(d, q.ofs.Q, q.ofs.s, q.ofs.sb, ax); offMark(d, q.ofs.O, [F[0] + F[2] / 2, F[1] + F[3] / 2], F, ax); return; }
           var o = q.c || q.s;
           if (o) {
@@ -4276,6 +4328,7 @@ import { diskDir, diskSync, groupMade, draftDrop, draftPut, folder, folderFile, 
           if (q.mid) gaps.push([q.mid[0], F], [F, q.mid[1]]);
           if (q.rep && (!rep[q.side] || dist(q.rep) < dist(rep[q.side].rep))) rep[q.side] = q;   // one pair a side, the nearest
         });
+        if (near) { offMark(d, near.q.O, near.q.c, boxOf(near.q.m), ax); offMark(d, near.q.O, near.c, F, ax); }   // a mirror holding: the equal distances from the process to the partner and to the node, marked as the equal gaps
         var has = function (a, b) { return gaps.some(function (g) { return g[0] === a && g[1] === b; }); };
         rep.forEach(function (q) {   // the node's gap and the one it repeats, each once
           [q.side ? [F, q.nb] : [q.nb, F], [q.rep[0], q.rep[1]]].forEach(function (g) { if (!has(g[0], g[1])) gaps.push(g); });
@@ -4298,7 +4351,7 @@ import { diskDir, diskSync, groupMade, draftDrop, draftPut, folder, folderFile, 
         gaps.forEach(function (g) { g.forEach(function (o) { if (o !== F) { mean += mid(o); k++; } }); });
         if (gaps.length) mark(gaps, k > 0 && mid(F) > mean / k + 0.5);
       });
-      if (mp) mirrorShow(d, mp.used, [F[0] + F[2] / 2, F[1] + F[3] / 2]);
+      if (mp) { mirrorShow(d, mp.used, [F[0] + F[2] / 2, F[1] + F[3] / 2]); mirrorMarks(d, mp.used, [F[0] + F[2] / 2, F[1] + F[3] / 2], F); }
     }
     function onGrid(d) {   // snap to the grid, an axis a guide has not taken: the node pressed by its centre on Grid size, a
       // bend point (alone, or the first of an arc dragged) on the line step where the format has a line grid (not F.fixedEnds; else
@@ -4633,4 +4686,4 @@ import { diskDir, diskSync, groupMade, draftDrop, draftPut, folder, folderFile, 
     }
 
     export function __start() { __run1(); __run2(); __run3(); __run4(); __run5(); __run6(); __run7(); __run8(); __run9(); __run10(); __run12(); __run13(); __run14(); __run15(); __run16(); __run17(); __run18(); __run19(); __run20(); __run21(); __run22(); __run23(); __run24(); __run24b(); __run25(); __run26(); __run27(); __run28(); __run29(); __run30(); __run31(); __run34(); __run35(); __run36(); __run37(); __run38(); __run39(); __run40(); __run41(); __run42(); __run43(); __run44(); __run45(); __run46(); __run47(); __run48(); }   // the part's statements, in their order
-    export { dirWhole, between, mirrorLines, mirrorPick, mirrorShow, layout, ownGroup, ownClips, ownAny, ownDo, bendGuideFix, bendLocked, beadPose, srcEd, ringsOf, dirMake, folderQueue, subDir, paintFix, snapFix, gridFix, tidyFix, commitFix, madeFix, bendLocks, ownSels, railed, twinsOf, curved, hidPublish, drawnStale, emptyClick, joined, otherKept, ghRead, answer, moving, movedIds, siteApi, siteRepo, keptFlush, cloudOn, sendFailed, sendWaiting, waitText, whyFailed, asSpace, G, GE, HANDLE, MODS, Y, ahead, aheadSoon, api, at, away, b64, blobSha, box, boxOf, buttons, changed, chooseFolder, commit, complexHere, cut, cutShape, doc, docText, drag, drawText, edgeAt, edges2, editing, f1, fmt, freeName, full, gE, gN, gh, graphmlOf, gridBlock, gridSet, grown, handleMarks, heldText, hit, holder, holderSize, holds, oneMeasure, hubEnd, hubPorts, inComplex, landBox, inRim, keyFlush, keyTake, kindWindow, landMarks, lastFor, lastSvg, lateItem, layTool, line, livePath, localBox, map, mapTop, moveFix, mv, name, near, nodes2, note, num, on, origFolderDrop, origFromFolder, origRead, origToFolder, origWrite, outlineD, overlap, ownCursors, ownMenus, paint, parse, parseFix, picWait, placed, points, ports, procPlaces, pt, quiet, scaleView, rclick, realizerOf, rebase, refit, regroup, remember, render, shifted, repo, rimOf, roleOf, roomy, setBoxes, setPort, setText, settle, shapeD, shown, site, spotNo, src, stop, subItem, sx, sy, syncFolder, takes, toFolder, toGrid, token, tops, under, undo, unkeep, unpush, warn, noteSay, x0, y0 };
+    export { dirWhole, between, mirrorLines, mirrorPick, mirrorShow, mirrorMarks, layout, ownGroup, ownClips, ownAny, ownDo, bendGuideFix, bendLocked, beadPose, srcEd, ringsOf, dirMake, folderQueue, subDir, paintFix, snapFix, gridFix, tidyFix, commitFix, madeFix, bendLocks, ownSels, railed, twinsOf, curved, hidPublish, drawnStale, emptyClick, joined, otherKept, ghRead, answer, moving, movedIds, siteApi, siteRepo, keptFlush, cloudOn, sendFailed, sendWaiting, waitText, whyFailed, asSpace, G, GE, HANDLE, MODS, Y, ahead, aheadSoon, api, at, away, b64, blobSha, box, boxOf, buttons, changed, chooseFolder, commit, complexHere, cut, cutShape, doc, docText, drag, drawText, edgeAt, edges2, editing, f1, fmt, freeName, full, gE, gN, gh, graphmlOf, gridBlock, gridSet, grown, handleMarks, heldText, hit, holder, holderSize, holds, oneMeasure, hubEnd, hubPorts, inComplex, landBox, inRim, keyFlush, keyTake, kindWindow, landMarks, lastFor, lastSvg, lateItem, layTool, line, livePath, localBox, map, mapTop, moveFix, mv, name, near, nodes2, note, num, on, origFolderDrop, origFromFolder, origRead, origToFolder, origWrite, outlineD, overlap, ownCursors, ownMenus, paint, parse, parseFix, picWait, placed, points, ports, procPlaces, pt, quiet, scaleView, rclick, realizerOf, rebase, refit, regroup, remember, render, shifted, repo, rimOf, roleOf, roomy, setBoxes, setPort, setText, settle, shapeD, shown, site, spotNo, src, stop, subItem, sx, sy, syncFolder, takes, toFolder, toGrid, token, tops, under, undo, unkeep, unpush, warn, noteSay, x0, y0 };

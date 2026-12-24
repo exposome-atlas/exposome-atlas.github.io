@@ -420,6 +420,8 @@ import NT from '../../renderers/converter/notation.js';   // the notation's kind
     // notation view on one written as Process Description (entities linked directly); a click turns the file (sbLookSet)
     function palLookNow() { return palViews() && sbFormAf() ? 'sbgn' : 'rn'; }
     function palBtn(attr, title, sign) { return '<button type="button" ' + attr + ' title="' + title + '" aria-label="' + title + '" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">' + sign + '</svg></button>'; }
+    function palTab(lang, title, name) { return '<button type="button" role="tab" data-lang="' + lang + '" title="' + title + '" aria-label="' + title + '" aria-selected="false" tabindex="-1">' + name + '</button>'; }
+    function palTabLine() { var t = pal.querySelector('.m2-ed-pnot'); if (t && V.tabLine && t.offsetWidth) V.tabLine(t); }   // redrawn when the open tab changes or the strip is shown or resized
     function palView(look, name, title) { return '<button type="button" role="radio" data-look="' + look + '" title="' + title + '" aria-label="' + title + '" aria-checked="false"><span class="m2-ed-radio" aria-hidden="true"></span>' + name + '</button>'; }
     // the circled i beside the views and the tick boxes: its text in data-info, shown in the page's info window (.m2-itip, atlas-app.html)
     var INFO;
@@ -442,9 +444,10 @@ import NT from '../../renderers/converter/notation.js';   // the notation's kind
     }
     var palSignsEl;
     function __run6() {   // run at start, in order (__start)
-    pal.innerHTML = '<div class="m2-ed-prow m2-ed-pnot" role="group" aria-label="Notation">' +
-      palBtn('data-lang="pd"', 'Process Description', '<text x="12" y="17.3" text-anchor="middle" font-size="15">PD</text>') +
-      palBtn('data-lang="af"', 'Activity Flow', '<text x="12" y="17.3" text-anchor="middle" font-size="15">AF</text>') +
+    // the notation as tabs on a line, drawn as the map list's Website and GitHub tabs (V.tabLine, atlas-app.html spaceLine):
+    // short tabs of two letters, so a third notation (ER) adds a tab; the open one is the tab the line rises into
+    pal.innerHTML = '<div class="m2-ed-pnot" role="tablist" aria-label="Notation"><svg aria-hidden="true"><path/></svg>' +
+      palTab('pd', 'Process Description', 'PD') + palTab('af', 'Activity Flow', 'AF') +
       '</div>' +
       // AF's two views as named round choices under the tabs (icons there would read as
       // glyphs to drag onto the map), shown only where the views apply (palViews)
@@ -487,6 +490,13 @@ import NT from '../../renderers/converter/notation.js';   // the notation's kind
     }
     function __run7() {   // run at start, in order (__start)
     if (window.ResizeObserver) new ResizeObserver(palBlocks).observe(palSignsEl);
+    if (window.ResizeObserver) new ResizeObserver(palTabLine).observe(pal.querySelector('.m2-ed-pnot'));
+    pal.querySelector('.m2-ed-pnot').addEventListener('keydown', function (e) {   // a tab list's keys: Left and Right open the tab beside
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      var l = Array.prototype.filter.call(e.currentTarget.querySelectorAll('button[data-lang]'), function (b) { return !b.disabled; }), i = l.indexOf(document.activeElement);
+      e.preventDefault(); e.stopPropagation();
+      var n = l[(i + (e.key === 'ArrowRight' ? 1 : l.length - 1)) % l.length]; if (n) { n.click(); n.focus(); }
+    });
     }
     function palKey() { return palLangNow() === 'pd' ? 'pd' : palLookNow() + (protOn ? 'P' : ''); }
     // CellDesigner compatible, the palette's tick box above Strict SBGN (an SBGN-ML map's file, cd-compatible, as its other
@@ -727,7 +737,8 @@ import NT from '../../renderers/converter/notation.js';   // the notation's kind
       var pn = pal.querySelector('.m2-ed-pnot'); pn.hidden = false; pn.style.display = '';   // hidden on a CellDesigner map (cdFill)
       styleRow(); sbColsRow();   // the map's choices for new glyphs (pmap); a CellDesigner map shows the same rows with its own (cdFill)
       Array.prototype.forEach.call(pmap.querySelectorAll('tr.m2-ed-pbg'), function (r) { r.remove(); });   // a CellDesigner map's Background rows (cdBgRows)
-      Array.prototype.forEach.call(pal.querySelectorAll('[data-lang]'), function (b) { b.setAttribute('aria-pressed', String(b.dataset.lang === lang)); });
+      Array.prototype.forEach.call(pal.querySelectorAll('[data-lang]'), function (b) { var on = b.dataset.lang === lang; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; });
+      palTabLine();
       Array.prototype.forEach.call(pal.querySelectorAll('[data-look]'), function (b) { b.setAttribute('aria-checked', String(b.dataset.look === look)); });
       pal.querySelector('.m2-ed-plook').hidden = !palLooks();
       var hy = pal.querySelector('.m2-ed-pstrict'), hyc = hy.querySelector('input'), sg = pal.querySelector('.m2-ed-psbgn'), sgc = sg.querySelector('input');
@@ -1357,6 +1368,9 @@ import NT from '../../renderers/converter/notation.js';   // the notation's kind
     };
     }
     function kindKey(i) { return nodes2[i] ? shared.F.kind(nodes2[i]) : null; }   // the node's kind, its format's (F.kind)
+    // node k is one of several selected: its menu's changing items act on every selected node they fit, in one undo step,
+    // or are not offered (an item that types in place or places something at the pointer)
+    function selMany(k) { return k >= 0 && shared.selN.length > 1 && shared.selN.indexOf(k) >= 0; }
     function selectKind(i) {
       var key = kindKey(i);
       if (key == null) return;
@@ -1378,7 +1392,7 @@ import NT from '../../renderers/converter/notation.js';   // the notation's kind
       if (ii.length && svAt(rclick)) { ii.late = true; return ii; }   // its own menu alone
       // an SBGN-ML glyph's: its own, then its image's (sbcreate.js sbPicItems), rarely used: after the common items; over
       // an Activity Flow activity's unit (SBGN AF view) the unit's image items after the activity's
-      var it = sbNodeItems(), h = rclick && palOn() && !svAt(rclick) ? hit(rclick) : null, pi = ii.length ? ii : h && h.n != null && h.p == null ? sbPicItems(h.n) : [];
+      var it = sbNodeItems(), h = rclick && palOn() && !svAt(rclick) ? hit(rclick) : null, pi = ii.length ? ii : h && h.n != null && h.p == null && !selMany(h.n) ? sbPicItems(h.n) : [];   // an image is set on one glyph at a time
       if (!pi.length) return it;
       var out = (it || []).concat(pi); out.late = it ? !!it.late : true;
       return out;
@@ -1404,6 +1418,7 @@ import NT from '../../renderers/converter/notation.js';   // the notation's kind
       var au = k >= 0 && afMap() ? sbJs.activities(shared.text)[nodes2[k].id] : null;
       if (au == null && k >= 0 && afMap() && palKind() === 'af' && !nodes2[k].kids.length) au = sbJs.unitFor(nodes2[k].shape.kind);   // a plain entity of an AF map: written as its activity (an AF file's turned so, toAf; a reduced-notation file keeps the entity's class, sbgn_edit write0)
       if (au === undefined) au = null;
+      if (au != null && selMany(k)) return null;   // its unit typed in place: one activity at a time
       if (au != null) {
         var aid = nodes2[k].id, setU = function (u) { return function () { commit(sbJs.activity(shared.text, aid, u), { name: 'activity unit', sel: [aid], quiet: true }); }; };
         // its unit's text (free text, not restricted to a vocabulary): typed, or
@@ -1425,6 +1440,7 @@ import NT from '../../renderers/converter/notation.js';   // the notation's kind
           .concat(au ? [['Remove unit of information', setU('')]] : []).concat(texts);
       }
       var gc = k >= 0 && nodes2[k].shape.kind === 'Operator' ? sbJs.classOf(srcEd(), nodes2[k].id) : '';
+      if (/^(and|or|not)$/.test(gc) && selMany(k)) return null;   // a gate's kind rests on its own inputs: one gate at a time
       if (/^(and|or|not)$/.test(gc)) {   // the other gates; an equivalence keeps its own rules (entities only)
         var gid = nodes2[k].id;
         var gins = edges2.filter(function (q) { return q.t === k; }).length;
@@ -1438,6 +1454,18 @@ import NT from '../../renderers/converter/notation.js';   // the notation's kind
       var ec = k >= 0 && !afKind() && !svAt(P) ? (sbJs.classOf(srcEd(), nodes2[k].id) || '') : '', eb = ec.replace(/ multimer$/, '');
       if (sbJs.ENTITIES.indexOf(eb) >= 0) {
         var eid = nodes2[k].id, eout = [], emulti = isMulti(k), ek = k;
+        if (selMany(k)) {   // several selected: Change identity for every selected entity, one step; the items placing or typing something not offered
+          var base = function (i) { return (sbJs.classOf(srcEd(), nodes2[i].id) || '').replace(/ multimer$/, ''); };
+          var eids = shared.selN.filter(function (i) { return sbJs.ENTITIES.indexOf(base(i)) >= 0; }).map(function (i) { return nodes2[i].id; });
+          var same = eids.every(function (x) { return base(nodes2.findIndex(function (n) { return n.id === x; })) === eb; });
+          eout.push(['Change identity', subItem(function (r, done) {
+            return kindWindow(r, sbJs.ENTITIES.map(function (c) {
+              return { name: c[0].toUpperCase() + c.slice(1), own: same && c === eb, go: function () { var t2 = shared.text; eids.forEach(function (x) { t2 = sbJs.entityKind(t2, x, c); }); commit(t2, { name: 'entity kind', sel: eids, quiet: true }); } };
+            }), done);
+          })]);
+          eout.late = true;
+          return eout;
+        }
         if (eb === 'macromolecule') eout.push(['Add state variable', function () { makeState(P); }], ['Add unit of information', function () { makeUnit(eid); }]);
         if (eb === 'nucleic acid feature' && !cdcNo('state-variable-nucleic-acid')) eout.push(['Add state variable', function () { makeState(P, ek); }]);   // SBGN's, not CellDesigner's (its gene and RNA keep none)
         if (eb === 'nucleic acid feature') eout.push(['Add unit of information', function () { makeUnit(eid); }],   // the conceptual types offered
@@ -1452,8 +1480,10 @@ import NT from '../../renderers/converter/notation.js';   // the notation's kind
         eout.late = true;   // rarely used: after the common items, above Delete
         return eout;
       }
+      if (ec === 'perturbing agent' && selMany(k)) return null;
       if (ec === 'perturbing agent') { var paid = nodes2[k].id, pa = [['Add unit of information', function () { makeUnit(paid); }]]; pa.late = true; return pa; }   // CellDesigner's phenotype draws one too
       var cx = k < 0 && P && palOn() && !afKind() && !shared.afSbgn && !lineAt(P) ? complexAt(P) : -1;   // a line entering the complex there: the line's menu alone
+      if (cx >= 0 && selMany(cx)) return null;   // its items place a state variable or unit, or type one in: one complex at a time
       if (cx >= 0) {   // a complex off its members: its icons as a macromolecule's (SBGN PD allows them, Newt writes them)
         var cxid = nodes2[cx].id, cxm = isMulti(cx), cxo = (cdcNo('state-variable-complex') ? [] : [['Add state variable', function () { makeState(P); }]]).concat([['Add unit of information', function () { makeUnit(cxid); }]]);   // CellDesigner's complex keeps no SBGN state variable
         if (multiOk(cx)) cxo.push([cxm ? 'Make complex' : 'Make multimer', function () { makeMulti(cxid, !cxm); }]);   // a complex multimer: CellDesigner's complex homodimer too
@@ -1465,7 +1495,9 @@ import NT from '../../renderers/converter/notation.js';   // the notation's kind
         var pit = lateItem(['Change identity', subItem(function (r, done) {
           return kindWindow(r, sbJs.PROCESSES.map(function (c) {
             var q = psigns.filter(function (s) { return s[0] === c; })[0];
-            return q && { name: q[1], own: c === pc, go: function () { commit(sbJs.kind(shared.text, pid, c), { name: 'process kind', sel: [pid], quiet: true }); } };
+            var pids = selMany(k) ? shared.selN.filter(function (i) { return nodes2[i].shape.kind === 'Process' && sbJs.PROCESSES.indexOf(sbJs.classOf(srcEd(), nodes2[i].id)) >= 0; }).map(function (i) { return nodes2[i].id; }) : [pid];   // several processes selected: all of them, one step
+            var pown = pids.every(function (x) { return sbJs.classOf(srcEd(), x) === pc; });
+            return q && { name: q[1], own: pown && c === pc, go: function () { var t2 = shared.text; pids.forEach(function (x) { t2 = sbJs.kind(t2, x, c); }); commit(t2, { name: 'process kind', sel: pids, quiet: true }); } };
           }).filter(Boolean), done);
         })]);
         // Make reversible or Make irreversible, after Change identity, as on CellDesigner reactions: its consumptions
@@ -1926,7 +1958,7 @@ import NT from '../../renderers/converter/notation.js';   // the notation's kind
     window.m2EditLabel = function () {
       if (!on || V.current !== map || !rclick || cdPal() || tool || (palOn() && svAt(rclick))) return null;   // a state variable or unit: its own menu
       var i = labelAt(rclick);
-      if (i < 0) return null;
+      if (i < 0 || selMany(i)) return null;   // one label typed at a time: not offered with several selected
       var id = nodes2[i].id;
       return function () { typeIn(id, null); };
     };
@@ -3518,12 +3550,12 @@ import NT from '../../renderers/converter/notation.js';   // the notation's kind
     // place: shown greyed, not editable. Bends: the lines with bend points among them, as the right-click's Make bends.
     // A line with no Properties of its own (a CellDesigner gate's input) keeps no row from the others: it is left out, as
     // a line whose bends cannot be set is from Bends (bentOf).
-    var linesMemo;   // [selection and file, the lines' values]: read once per both, as Properties runs with every paint (linesVals)
+    var linesMemo;   // [selection, file, bends on, the lines' values]: read once per both, as Properties runs with every paint (linesVals); the file compared by ===, never joined into the key
     function bentOf(ks) { return bendsOn() ? ks.filter(function (k) { return lineBendable(k) && hasBends(k); }) : []; }   // the lines among ks whose bends can be set
     function hundredths(v) { return String(Math.round(v * 100) / 100); }
     function linesVals(sel) {   // each row's values over the lines sel that have Properties (ks among the values; null: a row they do not all have); null when fewer than two have
-      var pl = lineFmt().line, key = sel.map(function (k) { return edges2[k] && edges2[k].id; }).join('\u0000') + '\u0001' + (shared.F.beside() || shared.text) + '\u0001' + bendsOn();
-      if (linesMemo && linesMemo[0] === key) return linesMemo[1];
+      var pl = lineFmt().line, key = sel.map(function (k) { return edges2[k] && edges2[k].id; }).join('\u0000'), now = shared.F.beside() || shared.text, bo = bendsOn();
+      if (linesMemo && linesMemo[0] === key && linesMemo[1] === now && linesMemo[2] === bo) return linesMemo[3];
       var ks = sel.filter(function (k) { return edges2[k] && edges2[k].path && (!pl.colour || pl.colour(k) != null); }), vals = null;
       if (ks.length > 1) {
         var bent = bentOf(ks), cards = pl.count ? ks.map(function (k) { return pl.count(k); }) : null;
@@ -3538,7 +3570,7 @@ import NT from '../../renderers/converter/notation.js';   // the notation's kind
         vals.ks = ks;
         if (!EROWS.some(function (r) { return vals[r[0]]; })) vals = null;   // nothing to show (straight GraphML lines): no panel
       }
-      linesMemo = [key, vals];
+      linesMemo = [key, now, bo, vals];
       return vals;
     }
     function allSame(vs) { return vs.every(function (v) { return v === vs[0]; }); }
@@ -3553,12 +3585,12 @@ import NT from '../../renderers/converter/notation.js';   // the notation's kind
     // glyph's border (0.25 to 20) and every line (0.25 to 6, a line's limit) in one undo step; an empty field changes
     // nothing. Glyphs with no border width in the format (a CellDesigner compartment or Unknown, a reaction's square or
     // gate, drawn by its lines) are left out. A format's part gives widths(glyphs, lines, w)
-    var bothMemo;   // [selection and file, the row's values], read once per both (it runs with every paint)
+    var bothMemo;   // [selection, file, the row's values], read once per both (it runs with every paint); the file compared by ===, never joined into the key
     function bothNow() {
       var pf = propFmt(), pl = pf && pf.line;
       if (!pf || !pf.widths || !pl || !pl.width || shared.svSel || !shared.selN.length || !shared.selE.length || propRx()) return null;
-      var key = shared.selN.join() + '\u0001' + shared.selE.join() + '\u0001' + (shared.F.beside() || shared.text);
-      if (bothMemo && bothMemo[0] === key) return bothMemo[1];
+      var key = shared.selN.join() + '\u0001' + shared.selE.join(), now = shared.F.beside() || shared.text;
+      if (bothMemo && bothMemo[0] === key && bothMemo[1] === now) return bothMemo[2];
       var ns = [], ks = [], vs = [], wv = function (w) { return w == null || !isFinite(w) ? '' : hundredths(w); };
       shared.selN.forEach(function (j) {
         var i = pf.node(j), L = i >= 0 && ns.indexOf(i) < 0 ? pf.look(i) : null;
@@ -3574,7 +3606,7 @@ import NT from '../../renderers/converter/notation.js';   // the notation's kind
         ks.push(k); vs.push(wv(w));
       });
       var r = ns.length && ks.length ? { ns: ns, ks: ks, vs: vs } : null;
-      bothMemo = [key, r];
+      bothMemo = [key, now, r];
       return r;
     }
     function bothShow(b, all) {

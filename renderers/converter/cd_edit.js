@@ -21,6 +21,8 @@
   var has = function (o, k) { return Object.prototype.hasOwnProperty.call(o, k); };
   function reEscape(s) { return String(s).replace(/[.*+?^${}()|[\]\\\/-]/g, '\\$&'); }
   function DP(opt) { return (opt && opt.DOMParser) || root.DOMParser; }
+  // a CellDesigner text parsed (cdrender.parse: the notes' XHTML titles renamed first), as it is where a page's cdrender is older
+  function parsed(t, opt) { return cdr.parse ? cdr.parse(t, DP(opt)) : new (DP(opt))().parseFromString(t, 'application/xml'); }
   // a reaction's id: one with a metaid and no id (SBML requires one) is read by its metaid, as the converter reads it;
   // rxOpen finds its start tag in the text by either
   function rxid(rx) { return get(rx, 'id') || get(rx, 'metaid'); }
@@ -980,7 +982,7 @@
     return why;
   }
   function draw(t, gtext, opt) {
-    var p = place(t, gtext, opt), c = p[0], sh = p[1], doc = new (DP(opt))().parseFromString(c, 'application/xml');   // the new text parsed once, for the drawing and the GraphML
+    var p = place(t, gtext, opt), c = p[0], sh = p[1], doc = parsed(c, opt);   // the new text parsed once, for the drawing and the GraphML
     var svg = cdr.render(doc, { classes: true, groups: true, DOMParser: DP(opt), glyph: opt && opt.glyph });   // glyph: MINERVA's pictures (cdrender)
     if (sh[0] !== 0 || sh[1] !== 0) {
       svg = svg.replace('<g transform="translate(0,0)">', '<g transform="translate(' + repr(sh[0]) + ',' + repr(sh[1]) + ')"><g transform="translate(' + repr(-sh[0]) + ',' + repr(-sh[1]) + ')">');
@@ -1005,7 +1007,7 @@
     findall(d.model, 's:listOfReactions/s:reaction').forEach(function (rx) { olds[rxid(rx)] = lines(d, rx); });
     var open = /<sbml\b[^>]*>/.exec(t)[0];
     var first = function (x) {   // a reaction's text as an element, read in the map's namespaces
-      var doc = new (DP(opt))().parseFromString(open + x + '</sbml>', 'application/xml');
+      var doc = parsed(open + x + '</sbml>', opt);
       for (var c = doc.documentElement.firstChild; c; c = c.nextSibling) if (c.nodeType === 1) return c;
       return null;
     };
@@ -1032,28 +1034,45 @@
         last = Array.from(boxes.keys());
         bends.forEach(function (v, k) { B.set(k, v); });
         paths.forEach(function (v, k) { P.set(k, v); });
+        // the aliases put at each stage once for all reactions, in three passes (old: the reaction read; nw: its lines
+        // written; fl: drawn), never three times per reaction: a select-all moves every alias (17,172 on Recon2) and
+        // every reaction (5,535), which put per reaction froze the page. Nothing but put changes d.alias, so the passes
+        // read what the reaction-by-reaction loop read
+        var fail = function (rid, e) { out[rid] = null; errors.push(rid + ': ' + (e && e.message || e)); };
+        var mineOf = new Map();
+        if (ends) ends.forEach(function (v, k) {
+          for (var p = k.indexOf('|'); p > 0; p = k.indexOf('|', p + 1)) { var r = k.slice(0, p); if (!mineOf.has(r)) mineOf.set(r, new Map()); mineOf.get(r).set(k, v); }
+        });
+        var work = [];
+        put(old);
         rids.forEach(function (rid) {
           var sl = slice(rid);
           if (!olds[rid] || !sl) { out[rid] = null; return; }
           try {
-            var mine = new Map();
-            if (ends) ends.forEach(function (v, k) { if (k.indexOf(rid + '|') === 0) mine.set(k, v); });
-            if (mine.size) { var o1 = {}; o1[rid] = olds[rid]; sl = rewire(d, sl, mine, o1); }
+            var mine = mineOf.get(rid);
+            if (mine && mine.size) { var o1 = {}; o1[rid] = olds[rid]; sl = rewire(d, sl, mine, o1); }
             // the reaction read afresh each frame (ports() writes a moved line end into the elements it reads), as at rest
-            put(old);
-            var rx0 = first(sl), o = lines(d, rx0), T = new Text(sl), gb = opt && opt.holds ? boxes.get(rid + '|proc') : null;
+            var rx0 = first(sl), o = lines(d, rx0), gb = opt && opt.holds ? boxes.get(rid + '|proc') : null;
             o.old = old;
             if (opt && opt.holds) { o.holds = true; o.at = gb ? [gb[0] + gb[2] / 2, gb[1] + gb[3] / 2] : null; }
-            put(nw);
-            reaction(d, T, [0, sl.length], rx0, o, B, P, nw);
-            var rx = first(T.done());
-            put(fl);
+            work.push([rid, sl, rx0, o]);
+          } catch (e) { fail(rid, e); }
+        });
+        put(nw);
+        work = work.filter(function (w) {
+          try { var T = new Text(w[1]); reaction(d, T, [0, w[1].length], w[2], w[3], B, P, nw); w.push(first(T.done())); return true; }
+          catch (e) { fail(w[0], e); return false; }
+        });
+        put(fl);
+        work.forEach(function (w) {
+          var rid = w[0], rx = w[4];
+          try {
             d.lines = []; d.halo = []; d.cur = rid;
             d.reaction(rx);
             var r = lines(d, rx), q = r && r.glyph ? r : null;
             out[rid] = { halo: d.halo.join('\n'), lines: d.lines.join('\n'), sq: q ? q.sq : null,
               ang: q ? Math.atan2(q.fl[1], q.fl[0]) : 0, len: q ? Math.hypot(q.Q[0] - q.P[0], q.Q[1] - q.P[1]) : 0 };
-          } catch (e) { out[rid] = null; errors.push(rid + ': ' + (e && e.message || e)); }
+          } catch (e) { fail(rid, e); }
         });
         return out;
       },

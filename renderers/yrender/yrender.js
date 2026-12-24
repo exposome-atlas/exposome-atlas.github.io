@@ -23,12 +23,12 @@
   var ACT_KINDS = new Set(['Macromolecule', 'SimpleChemical', 'NucleicAcidFeature', 'UnspecifiedEntity', 'Complex', 'Phenotype']);
   var ACT_UNIT = { '': 'Macromolecule', macromolecule: 'Macromolecule', 'simple chemical': 'SimpleChemical', 'nucleic acid feature': 'NucleicAcidFeature',
     complex: 'Complex', 'unspecified entity': 'UnspecifiedEntity', perturbation: 'PerturbingAgent' };
-  var ARROWS = new Set(['none', 'standard', 'delta', 'white_delta', 'white_circle', 'white_delta_bar', 't_shape', 'white_diamond',
+  var ARROWS = new Set(['none', 'standard', 'delta', 'white_delta', 'white_circle', 'white_delta_bar', 't_shape', 'white_diamond', 'white_delta_double', 't_shape_double',
     'diamond', 'short', 'concave', 'convex', 'circle', 'transparent_circle', 'dash', 'skewed_dash', 'crows_foot_many']);   // the second row: yEd's other heads (yed_heads in rules.md)
   // yEd's edges: a Bezier edge's bend points are its curve's control points, a spline passes through them, an arc
   // through its one point; a generic edge drawn as its line (yed_edges in rules.md)
   var EDGE_KINDS = new Set(['PolyLineEdge', 'QuadCurveEdge', 'BezierEdge', 'SplineEdge', 'ArcEdge', 'GenericEdge']);
-  var AIR = { white_circle: 2, t_shape: 3 }, AIR_MAX = 16;   // px of white each head keeps off the outline: rules.md, Header
+  var AIR = { white_circle: 2, t_shape: 3, t_shape_double: 3 }, AIR_MAX = 16;   // px of white each head keeps off the outline: rules.md, Header
   var FONTS = {
     Dialog: [0.9668, 1.1777, "'Dialog', Arial, Helvetica, sans-serif"],
     Arial: [0.905, 1.1172, 'Arial, Helvetica, sans-serif'],
@@ -1095,7 +1095,7 @@
     if (this.groups) s = '<g data-n="' + esc(nid) + '"' + (act ? ' data-act=""' : '') + '>' + s + '</g>';   // data-act: drawn in SBGN's look, so the editor's plain look does not take the picture as its own
     var eq = k === 'Operator' && kids(r, Y, 'NodeLabel').some(function (lb) { return pyStrip(itertext(lb)) === EQUIV; });
     this.els[nid] = [node, parent];
-    this.nodes[nid] = { geo: [x, y, w, h], polys: outlines.map(function (c) { return polygon(c); }), aux: aux, svg: s, kind: k, stroke: stroke, eq: eq, bead: k === 'Process' && !!pget(props, 'bead', '') };
+    this.nodes[nid] = { name: main ? (pyStrip(itertext(main)) || '').replace(/\s+/g, ' ') : '', geo: [x, y, w, h], polys: outlines.map(function (c) { return polygon(c); }), aux: aux, svg: s, kind: k, stroke: stroke, eq: eq, bead: k === 'Process' && !!pget(props, 'bead', '') };
     this.boxes.push([x, y, w, h]);
     this.order.push(['n', nid]);
     var sub = !alone && kid(node, G, 'graph');
@@ -1104,7 +1104,9 @@
     }
   };
   YMap.prototype.edgeSvg = function (e, parent) {
-    var where = 'edge ' + get(e, 'id'), pl = null, self = this;
+    // a warning names the line by its ends as a reader sees them (their names, else their kinds), the id only when neither has one
+    var ends = [get(e, 'source'), get(e, 'target')].map(function (n) { var d = this.nodes[n]; return d ? (d.name ? '"' + d.name + '"' : '') || (d.kind ? 'a ' + String(d.kind).replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase() : '') : ''; }, this);
+    var where = ends[0] || ends[1] ? 'the line from ' + (ends[0] || 'a node') + ' to ' + (ends[1] || 'a node') : 'edge ' + get(e, 'id'), pl = null, self = this;
     kids(e, G, 'data').forEach(function (dd) {
       elems(dd).forEach(function (c) {
         if (c.namespaceURI !== Y) return;
@@ -1330,6 +1332,8 @@
     if (kind === 'white_circle') { var c = at(R, 0); return ['<circle cx="' + num(c[0]) + '" cy="' + num(c[1]) + '" r="' + num(R * K - HO / 2) + '"' + white() + ink('stroke', col) + SW + '/>', 2 * R * K]; }
     if (kind === 'white_diamond') { var q = 6 * K * 8 / 10; return [poly(TOWARD([at(0, 0), at(8, 6), at(16, 0), at(8, -6)], at(8, 0), (q - HO / 2) / q), 'white'), stop(15)]; }   // its inradius 4.8 K: the outline inside
     if (kind === 'white_delta_bar') return [poly(INSET([at(0, 0), at(12, 6), at(12, -6)], HO / 2), 'white') + bar(17, 8), stop(11)];   // the line runs through the bar to the head's base, as SBGN draws it
+    if (kind === 'white_delta_double') return [[0, 12].map(function (b) { return poly(INSET([at(b, 0), at(b + 12, 6), at(b + 12, -6)], HO / 2), 'white'); }).join(''), stop(23)];   // ER's absolute stimulation: the white head twice, the second's tip on the first's base
+    if (kind === 't_shape_double') return [bar(0, 5) + bar((3 * K + BW) / K, 5), 0];   // ER's absolute inhibition: the inhibition bar twice, 3 px of white between them at every width
     // yEd's other heads, as yEd 3.25 exports them (yed_heads in rules.md)
     var P = function (q) { return num(q[0]) + ' ' + num(q[1]); }, open = function (dd) { return '<path d="' + dd + '" fill="none"' + ink('stroke', col) + (BW !== 1 ? ' stroke-width="' + num(BW) + '"' : '') + '/>'; };
     var dot = function (filled) { var c = at(4, 0); return '<circle cx="' + num(c[0]) + '" cy="' + num(c[1]) + '" r="' + num(4 * K) + '"' + (filled ? ink('fill', col) : white()) + ink('stroke', col) + SW + '/>'; };

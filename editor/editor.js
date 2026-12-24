@@ -1071,7 +1071,8 @@
             return /<graphml[\s>]/.test(t.slice(0, 3e3)) && !/yworks\.com/.test(t.slice(0, 5e3)) ? "a GraphML file with no layout" : null;
           },
           erMap: function(t) {
-            return /<([\w.-]+:)?map\s[^>]*language\s*=\s*["']entity relationship/.test(t.slice(0, 5e3)) ? "an Entity Relationship map, not read yet" : null;
+            var h = t.slice(0, 5e3);
+            return /<([\w.-]+:)?map\s[^>]*language\s*=\s*["']entity relationship/.test(h) || /<([\w.-]+:)?map\s[^>]*version\s*=\s*["'][^"']*sbgn\.er\./.test(h) ? "Entity Relationship maps are not read; Process Description and Activity Flow are" : null;
           },
           sbgnml: function(m) {
             m = String(m);
@@ -1721,47 +1722,84 @@
       })(typeof self !== "undefined" ? self : exports, function() {
         "use strict";
         var COLUMNS = ["kind", "id", "space", "folder", "position", "name", "deleted"];
+        var COLUMNS_ID = COLUMNS.concat(["file"]);
         var SPACES = ["github", "website"];
         var FOLDER_ID = /^[0-9a-hjkmnp-tv-z]{6,}$/;
         function clean(v) {
           return String(v == null ? "" : v).replace(/[\t\r\n]+/g, " ").trim();
         }
+        function headOf(head, cols) {
+          return head.length === cols.length && cols.every(function(c, i) {
+            return head[i] === c;
+          });
+        }
         function parse2(text) {
           var lines2 = String(text || "").replace(/\r\n?/g, "\n").split("\n"), rows2 = [], unread = [];
-          var head = (lines2[0] || "").split("	");
-          if (head.length !== COLUMNS.length || COLUMNS.some(function(c2, i2) {
-            return head[i2] !== c2;
-          })) {
-            unread.push("line 1: the header is not " + COLUMNS.join(", "));
-            return { rows: rows2, problems: unread.slice(), unread };
+          var head = (lines2[0] || "").split("	"), byId = headOf(head, COLUMNS_ID), cols = byId ? COLUMNS_ID : COLUMNS;
+          if (!byId && !headOf(head, COLUMNS)) {
+            unread.push("line 1: the header is not " + COLUMNS.join(", ") + " (and file)");
+            return { rows: rows2, problems: unread.slice(), warnings: [], unread, form: null };
           }
           for (var i = 1; i < lines2.length; i++) {
             if (!lines2[i].trim()) continue;
             var c = lines2[i].split("	");
-            if (c.length > COLUMNS.length) {
-              unread.push("line " + (i + 1) + ": more than " + COLUMNS.length + " columns");
+            if (c.length > cols.length) {
+              unread.push("line " + (i + 1) + ": more than " + cols.length + " columns");
               continue;
             }
-            while (c.length < COLUMNS.length) c.push("");
+            while (c.length < cols.length) c.push("");
             var r = { kind: c[0], id: c[1], space: c[2], folder: c[3], position: Number(c[4]), name: c[5], deleted: c[6] };
+            if (byId) {
+              if (r.kind === "map") {
+                r.mapId = c[1];
+                r.id = c[7];
+              } else if (c[7]) {
+                unread.push("line " + (i + 1) + ": a file on a folder's row");
+                continue;
+              }
+              r.file = "";
+            }
             if (r.kind !== "folder" && r.kind !== "map" || !r.id || SPACES.indexOf(r.space) < 0 || c[4] === "" || !isFinite(r.position)) {
               unread.push("line " + (i + 1) + ": not read (kind, id, space or position)");
               continue;
             }
             rows2.push(r);
           }
-          return { rows: rows2, problems: unread.concat(check(rows2)), unread };
+          return { rows: rows2, problems: unread.concat(check(rows2)), warnings: warnings(rows2), unread, form: byId ? "id" : "file" };
+        }
+        function newer(rows2) {
+          return rows2.some(function(r) {
+            return r.file !== void 0;
+          });
         }
         function num2(n) {
           return String(Math.round(n * 1e6) / 1e6);
         }
-        function write2(rows2) {
-          return COLUMNS.join("	") + "\n" + rows2.map(function(r) {
-            return [r.kind, r.id, r.space, r.folder || "", num2(Number(r.position)), clean(r.name), r.deleted || ""].map(clean).join("	");
+        function write2(rows2, form) {
+          var byId = form ? form === "id" : newer(rows2);
+          return (byId ? COLUMNS_ID : COLUMNS).join("	") + "\n" + rows2.map(function(r) {
+            var map2 = r.kind === "map", c = [r.kind, byId && map2 ? r.mapId || "" : r.id, r.space, r.folder || "", num2(Number(r.position)), clean(r.name), r.deleted || ""];
+            if (byId) c.push(map2 ? r.id : "");
+            return c.map(clean).join("	");
           }).join("\n") + (rows2.length ? "\n" : "");
         }
         function check(rows2) {
           var out = [], folders = {}, maps = {}, at2 = {};
+          if (newer(rows2)) {
+            var ids = {}, files = {};
+            rows2.forEach(function(r) {
+              if (r.kind !== "map") return;
+              if (!FOLDER_ID.test(r.mapId || "")) out.push("map " + r.id + ": no ID of six or more characters");
+              if (files[r.id]) out.push("map " + r.id + ": in both tabs");
+              files[r.id] = 1;
+            });
+            rows2.forEach(function(r) {
+              var i = r.kind === "map" ? r.mapId : r.id;
+              if (!i) return;
+              if (ids[i]) out.push("ID " + i + ": in two rows (" + ids[i] + ", " + r.kind + " " + r.id + ")");
+              else ids[i] = r.kind + " " + r.id;
+            });
+          }
           rows2.forEach(function(r) {
             if (r.kind !== "folder") return;
             if (!FOLDER_ID.test(r.id)) out.push("folder " + r.id + ": not an ID of six or more characters");
@@ -1794,6 +1832,16 @@
               seen2[f.id] = 1;
               f = folders[f.folder];
             }
+          });
+          return out;
+        }
+        function warnings(rows2) {
+          if (newer(rows2)) return [];
+          var seen2 = {}, out = [];
+          rows2.forEach(function(r) {
+            if (r.kind !== "map") return;
+            if (seen2[r.id] && seen2[r.id] !== r.space) out.push("map " + r.id + ": in both tabs");
+            seen2[r.id] = r.space;
           });
           return out;
         }
@@ -1842,7 +1890,7 @@
           rnd = rnd || Math.random;
           do {
             id = abc[10 + Math.floor(rnd() * 22)];
-            for (var i = 1; i < 10; i++) id += abc[Math.floor(rnd() * 32)];
+            for (var i = 1; i < 8; i++) id += abc[Math.floor(rnd() * 32)];
           } while (taken2 && taken2[id]);
           return id;
         }
@@ -1883,7 +1931,7 @@
         function apply(rows2, acts) {
           var out = rows2.map(function(r) {
             return Object.assign({}, r);
-          }), back2 = [], before = check(rows2);
+          }), back2 = [], before = check(rows2), byId = newer(rows2);
           var find = function(k) {
             return out.filter(function(r) {
               return key(r) === k;
@@ -1915,9 +1963,15 @@
               var r = many[0];
               if (!r) {
                 r = { kind: a.kind, id: a.id, space: a.space, folder: "", position: 0, name: "", deleted: "" };
+                if (byId) {
+                  r.file = "";
+                  if (a.kind === "map") r.mapId = a.mapId || (out.filter(function(x) {
+                    return x.kind === "map" && x.id === a.id && x.mapId;
+                  })[0] || {}).mapId || "";
+                }
                 out.push(r);
                 back2.push({ do: "row", was: key(r) });
-              }
+              } else if (a.mapId && r.kind === "map" && byId && !r.mapId) r.mapId = a.mapId;
               var f = a.folder !== void 0 ? a.folder || "" : r.folder || "";
               room2(out, r, f, a.before, back2);
               r.position = posBefore(out, r, f, a.before);
@@ -1947,7 +2001,7 @@
           }
           return { rows: out, back: back2.reverse() };
         }
-        return { COLUMNS, SPACES, parse: parse2, write: write2, check, tree, folderId, apply };
+        return { COLUMNS, COLUMNS_ID, SPACES, parse: parse2, write: write2, check, warnings, newer, tree, folderId, apply };
       });
       if (typeof __require !== "undefined" && typeof module === "object" && __require.main === module) {
         FS = "fs", P = module.exports, fs = __require(FS), what = process.argv[2];
@@ -5240,7 +5294,7 @@
   }
   function cdDoc(t, id) {
     if (cdDocNow && cdDocNow.t === t) return cdDocNow.doc;
-    var doc2 = new DOMParser().parseFromString(t, "application/xml");
+    var doc2 = window.cdrender && window.cdrender.parse ? window.cdrender.parse(t) : new DOMParser().parseFromString(t, "application/xml");
     if (id !== false) cdDocKeep(t, doc2, id === void 0 ? shownId() : id);
     return doc2;
   }
@@ -5471,10 +5525,31 @@
       return !out[r];
     })) return false;
     dropCopies();
-    list3.forEach(function(rid) {
-      var f = out[rid], ids = Object.keys(gE).filter(function(id) {
-        return id.indexOf(rid + "|") === 0;
+    var idsOf = /* @__PURE__ */ new Map(), giOf = /* @__PURE__ */ new Map(), docs = null;
+    Object.keys(gE).forEach(function(id) {
+      for (var p = id.indexOf("|"); p > 0; p = id.indexOf("|", p + 1)) {
+        var r = id.slice(0, p);
+        if (rids.has(r)) {
+          if (!idsOf.has(r)) idsOf.set(r, []);
+          idsOf.get(r).push(id);
+        }
+      }
+    });
+    nodes2.forEach(function(n, i) {
+      var m = /^(.*)\|proc$/.exec(n.id);
+      if (m && rids.has(m[1]) && !giOf.has(m[1])) giOf.set(m[1], i);
+    });
+    var all = new DOMParser().parseFromString('<svg xmlns="http://www.w3.org/2000/svg">' + list3.map(function(rid) {
+      return "<g><g>" + out[rid].halo + "</g><g>" + out[rid].lines + "</g></g>";
+    }).join("") + "</svg>", "image/svg+xml").documentElement;
+    var kids = function(x) {
+      return Array.prototype.filter.call(x.childNodes, function(c) {
+        return c.nodeType === 1;
       });
+    };
+    if (all.namespaceURI === "http://www.w3.org/2000/svg" && kids(all).length === list3.length) docs = kids(all);
+    list3.forEach(function(rid, ri) {
+      var f = out[rid], ids = idsOf.get(rid) || [];
       if (!ids.length) return;
       var ref = gE[ids[0]], hRef = ref[0], lRef = ref[ref.length - 1], pg = gN[rid + "|proc"];
       ids.forEach(function(id) {
@@ -5483,10 +5558,8 @@
         });
       });
       if (pg) pg.style.display = "none";
-      var doc2 = new DOMParser().parseFromString('<svg xmlns="http://www.w3.org/2000/svg"><g>' + f.halo + "</g><g>" + f.lines + "</g></svg>", "image/svg+xml").documentElement;
-      var parts = Array.prototype.filter.call(doc2.childNodes, function(c) {
-        return c.nodeType === 1;
-      });
+      var doc2 = docs ? docs[ri] : new DOMParser().parseFromString('<svg xmlns="http://www.w3.org/2000/svg"><g>' + f.halo + "</g><g>" + f.lines + "</g></svg>", "image/svg+xml").documentElement;
+      var parts = kids(doc2);
       [[parts[0], hRef, 0], [parts[1], lRef, 1]].forEach(function(q) {
         Array.prototype.filter.call(q[0].childNodes, function(c) {
           return c.nodeType === 1;
@@ -5500,9 +5573,7 @@
           shared.copies.push([el, orig, id && byE[id] != null ? byE[id] : null]);
         });
       });
-      var gi = nodes2.findIndex(function(n) {
-        return n.id === rid + "|proc";
-      }), r0 = S.rest(rid);
+      var gi = giOf.has(rid) ? giOf.get(rid) : -1, r0 = S.rest(rid);
       if (gi >= 0 && r0 && f.sq) {
         shared.liveG = shared.liveG || {};
         shared.liveG[gi] = [f.sq[0] - r0[0][0], f.sq[1] - r0[0][1], f.ang - r0[1], r0[2] ? f.len / r0[2] : 1, [r0[0][0] + picOff()[0], r0[0][1] + picOff()[1], r0[1], r0[2]]];
@@ -7118,6 +7189,9 @@
     }
     return null;
   }
+  function cdMany(k) {
+    return k >= 0 && shared.selN.length > 1 && shared.selN.indexOf(k) >= 0;
+  }
   function cdItems() {
     if (!rclick) return null;
     if (cdBgOwn(rclick)) return cdBgOwnItems();
@@ -7127,6 +7201,7 @@
     var h = hit(rclick), out = [];
     if (h && h.n != null) {
       var i = h.n, r = cdRole(i), id = nodes2[i].id;
+      if (r === "gate" && cdMany(i)) return null;
       if (r === "gate") {
         var g = cdMk.about(shared.cd.now, cdRid(i)), m = id.match(/\|g(\d+)$/), now = m ? g.gates[+m[1]] : g.gate;
         if (!now) return null;
@@ -7140,12 +7215,28 @@
         });
         return out;
       }
-      if (r === "proc") return cdRxItems(cdRid(i));
+      if (r === "proc") return cdRxItems(cdRid(i), cdMany(i) ? shared.selN.filter(function(k) {
+        return cdRole(k) === "proc";
+      }).map(cdRid) : null);
       var A = cdMk.aliasInfo(shared.cd.now, id);
       if (!A.cls) {
         var cp = cdPicItems(i);
         cp.late = true;
         return cp.length ? cp : null;
+      }
+      if (cdMany(i)) {
+        if (A.cls === "COMPLEX") return null;
+        var ids = shared.selN.map(function(k) {
+          return nodes2[k].id;
+        }).filter(function(x) {
+          var B = cdMk.aliasInfo(shared.cd.now, x);
+          return B.cls && B.cls !== "COMPLEX";
+        });
+        out.push(["Change identity", subItem(function(r2, done) {
+          return cdIdentity(ids, r2, done);
+        })]);
+        out.late = true;
+        return out;
       }
       out = cdSvItems(id, A);
       if (A.cls === "COMPLEX") {
@@ -7197,16 +7288,29 @@
     }
     return null;
   }
-  function cdIdentity(id, r, done) {
-    var A = cdMk.aliasInfo(shared.cd.now, id);
-    if (!A.cls) return null;
+  function cdIdentity(ids, r, done) {
+    ids = [].concat(ids);
+    var As = ids.map(function(x) {
+      return cdMk.aliasInfo(shared.cd.now, x);
+    });
+    if (!As.length || As.some(function(A) {
+      return !A.cls;
+    })) return null;
+    var member = As.some(function(A) {
+      return A.complex;
+    });
     return kindWindow(r, CD_SP.filter(function(q) {
-      return q[0] !== "COMPLEX" && !cdComp(q[0]) && !(A.complex && /^(PHENOTYPE|DEGRADED)$/.test(q[0]));
+      return q[0] !== "COMPLEX" && !cdComp(q[0]) && !(member && /^(PHENOTYPE|DEGRADED)$/.test(q[0]));
     }).map(function(q) {
-      return { name: q[1], own: q[0] === A.cls && !(A.ptype && A.ptype !== "GENERIC"), go: function() {
+      return { name: q[1], own: As.every(function(A) {
+        return q[0] === A.cls && !(A.ptype && A.ptype !== "GENERIC");
+      }), go: function() {
         cdApply(function(t) {
-          return cdMk.retype(t, id, q[0], { from: cdColour(t, A.cls), to: cdColour(t, q[0]) });
-        }, [id]);
+          ids.forEach(function(x, j) {
+            t = cdMk.retype(t, x, q[0], { from: cdColour(t, As[j].cls), to: cdColour(t, q[0]) });
+          });
+          return t;
+        }, ids);
       } };
     }), done);
   }
@@ -7234,8 +7338,11 @@
       return [q[0], q[0]];
     });
   }
-  function cdRxItems(rid) {
+  function cdRxItems(rid, many) {
     var ab = cdMk.about(shared.cd.now, rid), set = cdMk.PROCESS.indexOf(ab.type) >= 0 ? CD_RX : null;
+    var rx2 = many ? many.filter(function(x) {
+      return cdMk.PROCESS.indexOf(cdMk.about(shared.cd.now, x).type) >= 0;
+    }) : [rid];
     if (cdMk.REDUCED.indexOf(ab.type) >= 0) return cdModIdentity(CD_RED, ab.type, function(k) {
       cdApply(function(t) {
         return cdMk.reactionType(t, rid, k);
@@ -7244,10 +7351,15 @@
     if (ab.reversible === null) return null;
     var out = set ? [["Change identity", subItem(function(r, done) {
       return kindWindow(r, set.map(function(q) {
-        return { name: q[1], own: q[0] === ab.type, go: function() {
+        return { name: q[1], own: rx2.every(function(x) {
+          return cdMk.about(shared.cd.now, x).type === q[0];
+        }), go: function() {
           cdApply(function(t) {
-            return cdMk.reactionType(t, rid, q[0]);
-          }, [], [rid]);
+            rx2.forEach(function(x) {
+              t = cdMk.reactionType(t, x, q[0]);
+            });
+            return t;
+          }, [], rx2);
         } };
       }), done);
     })]] : [];
@@ -7534,7 +7646,7 @@
     window.m2EditLabelCd = function() {
       if (!rclick || !cdPal() || tool || svAt(rclick) || cdFtOwn(rclick) || cdBgOwn(rclick)) return null;
       var i = cdLabelAt(rclick);
-      if (i < 0) return null;
+      if (i < 0 || cdMany(i)) return null;
       var id = nodes2[i].id;
       return function() {
         typeIn(id, null);
@@ -8080,7 +8192,7 @@
       box3.style.left = at2[0] / z + "px";
       box3.style.top = at2[1] / z + "px";
     };
-    var outside = function(e) {
+    var outside2 = function(e) {
       if (!box3.contains(e.target)) T.done(true);
     };
     T = shared.typing = { inp, place: place2, done: function(keep3) {
@@ -8088,7 +8200,7 @@
       if (keep3) typed2();
       shared.typing = null;
       box3.remove();
-      document.removeEventListener("pointerdown", outside, true);
+      document.removeEventListener("pointerdown", outside2, true);
       if (pendOf()) shared.cdPend = null;
       paint();
     } };
@@ -8157,7 +8269,7 @@
       fs[(at2 + (e.shiftKey ? -1 : 1) + fs.length) % fs.length].focus();
     });
     document.body.appendChild(box3);
-    document.addEventListener("pointerdown", outside, true);
+    document.addEventListener("pointerdown", outside2, true);
     var j0 = jOf();
     shared.svSel = j0 < 0 ? null : { id, j: j0 };
     paint();
@@ -11563,7 +11675,10 @@
         st.put(r, "files");
       };
       return q;
-    }, "folder");
+    }, "folder").then(function(x) {
+      if (mine[id] && !mine[id].site) fromSoon();
+      return x;
+    });
   }
   function folderForget() {
     try {
@@ -11614,21 +11729,77 @@
         }
         if (legacy && mineGroups().indexOf(legacy) < 0) mineGroupsSet(mineGroups().concat([legacy]));
         Object.keys(mine).forEach(function(k) {
-          var r = mine[k];
+          var r = mine[k], had = r.mapId;
           if (r.group === void 0) {
             r.group = legacy || "";
             minePut(r).catch(function() {
             });
+            return;
           }
+          mineId(r);
+          if (r.mapId !== had) V.draftDo("readwrite", function(st) {
+            return st.put(r, r.id);
+          }, "mine").catch(function() {
+          });
         });
+        return movedMine();
       }).catch(function() {
       });
     }();
   }
+  function mineId(r) {
+    if (!V.mapIds || r.site) return;
+    if (r.from) {
+      if (r.from.mapId) r.mapId = r.from.mapId;
+      else delete r.mapId;
+      return;
+    }
+    if (!r.mapId) r.mapId = mapIdNew();
+  }
+  function movedMap(ids) {
+    if (!V.loadMoved || !ids.some(function(i) {
+      return i && !/^[a-hjkmnp-tv-z][0-9a-hjkmnp-tv-z]{7}$/.test(i);
+    })) return Promise.resolve({});
+    return V.loadMoved().then(function(m) {
+      var o = {};
+      ids.forEach(function(i) {
+        if (i && m[i]) o[i] = m[i];
+      });
+      return o;
+    }, function() {
+      return {};
+    });
+  }
+  function movedMine() {
+    var ks = Object.keys(mine), ids = [];
+    ks.forEach(function(k) {
+      ids.push(mine[k].mapId, mine[k].from && mine[k].from.mapId);
+    });
+    return movedMap(ids).then(function(to) {
+      ks.forEach(function(k) {
+        var r = mine[k], ch = false;
+        if (r.mapId && to[r.mapId]) {
+          r.mapId = to[r.mapId];
+          ch = true;
+        }
+        if (r.from && r.from.mapId && to[r.from.mapId]) {
+          r.from.mapId = to[r.from.mapId];
+          ch = true;
+        }
+        if (ch) V.draftDo("readwrite", function(st) {
+          return st.put(r, r.id);
+        }, "mine").catch(function() {
+        });
+      });
+    });
+  }
   function minePut(r) {
+    mineId(r);
     keepAsked();
+    var had = mine[r.id] && mine[r.id].from;
     mine[r.id] = r;
     mineFlag();
+    if (r.from || had || !r.site) fromSoon();
     return V.draftDo("readwrite", function(st) {
       return st.put(r, r.id);
     }, "mine");
@@ -12788,7 +12959,7 @@
       var rs = webCutRows(c, g), f = rs.length && placesFolder(g || "", "website");
       if (!f) return;
       placesStep(f.acts.concat(rs.map(function(m) {
-        return { do: "put", kind: "map", id: webRowId(m), space: "website", folder: f.id, before: null };
+        return { do: "put", kind: "map", id: webRowId(m), space: "website", folder: f.id, before: null, mapId: plMid(webRowId(m)) };
       })), "Moved on the website in the viewer: " + rs.map(webRowId).join(", "));
       return Promise.resolve();
     }
@@ -12820,7 +12991,7 @@
     if (webOn()) {
       var f = m && placesFolder(g || "", "website");
       if (!f) return;
-      placesStep(f.acts.concat([{ do: "put", kind: "map", id: webRowId(m), space: "website", folder: f.id, before: null }]), "Map moved on the website in the viewer: " + webRowId(m));
+      placesStep(f.acts.concat([{ do: "put", kind: "map", id: webRowId(m), space: "website", folder: f.id, before: null, mapId: plMid(webRowId(m)) }]), "Map moved on the website in the viewer: " + webRowId(m));
       return Promise.resolve();
     }
     var c = m && clipOf([m], true);
@@ -13314,7 +13485,7 @@
       });
       return u.nodes;
     };
-    if (r.site && r.mapId) e.mapId = r.mapId;
+    if (r.mapId) e.mapId = r.mapId;
     if (r.pub) {
       e.tag = "public";
       e.published = true;
@@ -13362,8 +13533,12 @@
         return st.delete(k);
       }, "mine").catch(function() {
       });
-      if (location.hash.slice(1) === k) setTimeout(function() {
-        if (location.hash.slice(1) === k && V.byId[r.site]) V.go(r.site);
+      var shownK = function() {
+        var h = location.hash.slice(1);
+        return h === k || !!r.mapId && h === r.mapId;
+      };
+      if (shownK()) setTimeout(function() {
+        if (shownK() && V.byId[r.site]) V.go(r.site);
       }, 0);
     });
     list3 = siteNamed(list3.filter(function(m) {
@@ -13813,10 +13988,16 @@
     Object.keys(idGiven).forEach(function(k) {
       taken2[idGiven[k].id] = 1;
     });
+    Object.keys(mine).forEach(function(k) {
+      if (mine[k].mapId) taken2[mine[k].mapId] = 1;
+    });
+    Object.keys(recIds || {}).forEach(function(k) {
+      taken2[k] = 1;
+    });
     for (var CROCK = "0123456789abcdefghjkmnpqrstvwxyz"; ; ) {
-      var b = new Uint8Array(10), t = "";
+      var b = new Uint8Array(8), t = "";
       crypto.getRandomValues(b);
-      for (var i = 0; i < 10; i++) t += CROCK[i ? b[i] & 31 : 10 + b[i] % 22];
+      for (var i = 0; i < 8; i++) t += CROCK[i ? b[i] & 31 : 10 + b[i] % 22];
       if (!taken2[t]) return t;
     }
   }
@@ -13987,7 +14168,7 @@
     its.forEach(function(it) {
       var id = it.m.id, there = plRow("map", id, to);
       if (into || !(to === "website" && there && !there.deleted)) {
-        acts.push({ do: "put", kind: "map", id, space: to, folder: folder2(path(it.g)), before: first, name: it.name || mapName(it.m) });
+        acts.push({ do: "put", kind: "map", id, space: to, folder: folder2(path(it.g)), before: first, name: it.name || mapName(it.m), mapId: plMid(id) });
         if (there && there.deleted) acts.push({ do: "mark", kind: "map", id, space: to, deleted: "" });
       }
       if (plRow("map", id, from)) end.push({ do: "drop", kind: "map", id, space: from });
@@ -14028,13 +14209,16 @@
         var id = gave = mapIdNew(given);
         given[id] = 1;
         idGiven[m.id] = { id };
-        set["map-id"] = JSON.stringify(id);
+        if (!plIdForm()) set["map-id"] = JSON.stringify(id);
       }
       return more(it, { id: m.id, spec: { set, drop: ["map-id-trial"] }, pub: name2, at: "live", gave });
     });
     var back2 = its.map(function(it) {
       var m = it.m, was = m.publishedAt || (liveNow[m.id] ? "live" : "");
       return more(it, was ? { id: m.id, spec: { set: { public: JSON.stringify(names[m.id]), published: JSON.stringify(was) } }, pub: names[m.id], at: was } : { id: m.id, spec: { drop: ["public", "published"] }, pub: null, at: "", was: names[m.id] }, true);
+    });
+    acts.forEach(function(a) {
+      if (a.do === "put" && a.kind === "map" && !a.mapId && idGiven[a.id]) a.mapId = idGiven[a.id].id;
     });
     var what = g ? "folder " + g : its.map(function(it) {
       return it.m.id;
@@ -14460,7 +14644,7 @@
   function webOrder(ids, moved) {
     if (webOn()) {
       var m = V.byId[moved], k = ids.indexOf(moved), nx = k >= 0 && k < ids.length - 1 ? webRowId(V.byId[ids[k + 1]]) : null, f = m && placesFolder(m.group || "", "website");
-      if (f) placesStep(f.acts.concat([{ do: "put", kind: "map", id: webRowId(m), space: "website", folder: f.id, before: nx }]), "Map moved on the website in the viewer: " + webRowId(m));
+      if (f) placesStep(f.acts.concat([{ do: "put", kind: "map", id: webRowId(m), space: "website", folder: f.id, before: nx, mapId: plMid(webRowId(m)) }]), "Map moved on the website in the viewer: " + webRowId(m));
       return Promise.resolve();
     }
     if (!webOrderCan(ids)) return Promise.resolve();
@@ -14700,6 +14884,7 @@
       r[k] = old[k];
     });
     if (old && old.from) r.from = old.from;
+    if (old && old.mapId) r.mapId = old.mapId;
     return minePut(r).then(function() {
       return old && old.hidden ? folderMove(r.id, false) : null;
     }).then(function() {
@@ -15858,7 +16043,7 @@
   }
   function toSiteMany(items2, extra) {
     if (!(repo() && token())) return Promise.reject(new Error("not connected to GitHub"));
-    var j = ghJson, post = ghPost, used = {}, more = extra ? extra.blobs() : Promise.resolve(null);
+    var j = ghJson, post = ghPost, used = {}, more = extra ? extra.blobs() : Promise.resolve(null), rowIds = plIdForm();
     more.catch(function() {
     });
     var slugOf = function(base) {
@@ -15870,12 +16055,14 @@
       return JSON.stringify(String(v || "").replace(/["\\]/g, ""));
     };
     var mdOf = function(base, it) {
-      return "---\ntitle: " + plain(base) + "\ntopic: " + plain(base) + "\ngroup: " + plain(it.group) + "\norder: " + (it.order | 0) + "\n" + (it.mapId ? "map-id: " + plain(it.mapId) + "\n" : "") + "---\n";
+      return "---\ntitle: " + plain(base) + "\ntopic: " + plain(base) + "\ngroup: " + plain(it.group) + "\norder: " + (it.order | 0) + "\n" + (it.mapId && !rowIds ? "map-id: " + plain(it.mapId) + "\n" : "") + "---\n";
     };
     if (V.mapIds) {
-      var mids = {};
+      var mids = {}, held3 = items2.some(function(it) {
+        return it.mapId && !it.ownId;
+      }) ? ghIds() : {};
       items2 = items2.map(function(it) {
-        var mid = it.mapId || mapIdNew(mids);
+        var mid = it.mapId && (it.ownId || !held3[it.mapId]) && !mids[it.mapId] ? it.mapId : mapIdNew(mids);
         mids[mid] = 1;
         return Object.assign({}, it, { mapId: mid });
       });
@@ -15972,6 +16159,33 @@
     };
     return send(items2);
   }
+  function ghIds() {
+    var o = {};
+    if (plc) plc.rows.forEach(function(r) {
+      if (r.kind === "folder") o[r.id] = 1;
+    });
+    (V.siteList || []).concat(V.publicVersions || []).forEach(function(m) {
+      if (m.mapId) o[m.mapId] = 1;
+    });
+    (V.maps || []).forEach(function(m) {
+      var r = m.mine && mine[m.id];
+      if (m.mapId && (!r || r.site)) o[m.mapId] = 1;
+    });
+    Object.keys(idGiven || {}).forEach(function(k) {
+      o[idGiven[k].id] = 1;
+    });
+    return o;
+  }
+  function idSaid(was, n, stored) {
+    if (!was || !n.mapId || was === n.mapId) return stored;
+    warn(n.title + " has a new ID, " + n.mapId + ": " + was + " is taken on this site.");
+    var shown2 = V.current && V.current.id === n.id || location.hash.slice(1).toLowerCase() === was;
+    return stored.then(function(x) {
+      V.refreshMine();
+      if (shown2) V.go(n.id);
+      return x;
+    });
+  }
   function toSite(title, ext2, text, group, order, after2, web) {
     return toSiteMany([{ title, ext: ext2, text, group, order, after: after2, web }]).then(function(a) {
       if (a[0].err) throw a[0].err;
@@ -15991,7 +16205,7 @@
       return V.draftDo("readonly", function(st) {
         return st.get(id);
       }, "mine").then(function(stored) {
-        if (stored && stored.site && mine[id] && !mine[id].site) mine[id] = Object.assign({}, mine[id], ["site", "path", "sha", "saved", "siteTitle"].reduce(function(o, k) {
+        if (stored && stored.site && mine[id] && !mine[id].site) mine[id] = Object.assign({}, mine[id], ["site", "path", "sha", "saved", "siteTitle", "mapId"].reduce(function(o, k) {
           o[k] = stored[k];
           return o;
         }, {}));
@@ -16000,9 +16214,11 @@
         if (r.site) return r;
         var ext2 = siteExt(r.text), title = r.title.replace(/\.(graphml|xml|sbgn|nwt|sbml)$/i, "");
         if (!ext2) throw new Error(siteWhy(r.text));
-        return toSite(title, ext2, r.text, r.group || "", siteOrder(r.group || "")).then(function(s) {
+        return toSiteMany([{ title, ext: ext2, text: r.text, group: r.group || "", order: siteOrder(r.group || ""), mapId: r.mapId }]).then(function(a) {
+          if (a[0].err) throw a[0].err;
+          var s = a[0];
           if (!mine[id]) return null;
-          var n = onSite(Object.assign({}, mine[id]), s, title);
+          var n = onSite(Object.assign({}, mine[id]), s, title), was = r.mapId;
           if (n.hidden) siteBin(s.id, true).catch(function() {
           });
           if (n.title !== title) {
@@ -16011,7 +16227,7 @@
               delete renamed[s.id];
             });
           }
-          return minePut(n).then(function() {
+          return idSaid(was, n, minePut(n)).then(function() {
             return n;
           });
         });
@@ -16091,7 +16307,7 @@
       return Object.keys(mine).reduce(function(q, id) {
         return q.then(function() {
           var r = mine[id];
-          if (!r || r.hidden || r.from || on && site && site.id === id) return;
+          if (!r || r.hidden || r.from || fromHeld[id] || on && site && site.id === id) return;
           if (!r.site) return upOne(id).then(function(n) {
             if (n) sent(r)();
           }, fail(r));
@@ -16191,6 +16407,7 @@
   }
   function moveOut(dir, say2) {
     var maps = toMove(), made2 = [], ids = {}, cols = {};
+    fromBusy = true;
     return mineIn.then(function() {
       return dir && folder();
     }).then(function(f) {
@@ -16236,8 +16453,8 @@
             }) : Promise.resolve({ name: file })).then(function(w) {
               var nm = w.name;
               w.name = gJoin(sub, nm);
-              return drawText(t).then(function(d) {
-                var r = {
+              return Promise.all([drawText(t), blobSha(t)]).then(function(dd) {
+                var d = dd[0], r = {
                   id: newId(),
                   title,
                   file: nm,
@@ -16249,7 +16466,7 @@
                   src: textHash(t),
                   hidden: false,
                   group,
-                  from: { site: sid, path, sha: g.sha, saved: g.text, title: w0 ? m.siteTitle || title : title, group }
+                  from: { site: sid, path, sha: g.sha, saved: g.text, title: w0 ? m.siteTitle || title : title, group, fileSha: dd[1], mapId: m.mapId || void 0 }
                 };
                 return minePut(r).then(function() {
                   made2.push(r.id);
@@ -16314,8 +16531,15 @@
         if (m.site !== void 0 && mine[m.id] === m) dropCopy(m.id);
       });
       V.refreshMine();
+      fromBusy = false;
+      if (dir) return folderQueue(function() {
+        return fromSave(true);
+      }).then(function() {
+        return { n: made2.length, dir, ids };
+      });
       return { n: made2.length, dir, ids };
-    }, function(e) {
+    }).catch(function(e) {
+      fromBusy = false;
       return Promise.all(made2.map(function(k) {
         origDrop(k);
         return dropCopy(k);
@@ -16326,6 +16550,7 @@
     });
   }
   function dropCopy(k) {
+    if (mine[k] && mine[k].from) fromSoon();
     delete mine[k];
     var u = mineURLs[k];
     if (u) {
@@ -16356,14 +16581,16 @@
   }
   function moveBack() {
     if (!(repo() && token())) return Promise.resolve();
-    var ks = Object.keys(mine).filter(function(k) {
-      return mine[k].from;
-    });
-    if (!ks.length) return Promise.resolve();
-    var joins = [], said = [], failed = [], back2 = 0;
-    return folder().catch(function() {
-      return null;
+    var joins = [], said = [], failed = [], back2 = 0, ks;
+    return fromAdopt(true).then(function() {
+      ks = Object.keys(mine).filter(function(k) {
+        return mine[k].from && !fromHeld[k];
+      });
+      return ks.length ? folder().catch(function() {
+        return null;
+      }) : "none";
     }).then(function(f) {
+      if (f === "none") return;
       return ks.reduce(function(q, k) {
         return q.then(function() {
           var r = mine[k];
@@ -16374,7 +16601,9 @@
           if (r.hidden) return siteBin(fr.site, true).then(function() {
             return dropCopy(k);
           });
-          return (f ? origRead(f, r.file) : Promise.resolve(origAll()[k] || null)).then(function(c) {
+          return fromBase(fr).then(function() {
+            return f ? origRead(f, r.file) : origAll()[k] || null;
+          }).then(function(c) {
             if (c) c = Object.assign({}, c, { sent: void 0 });
             var cols = c ? JSON.stringify(c) : null, colsWas = fr.cols ? JSON.stringify(JSON.parse(fr.cols)) : null;
             var named = r.title === fr.title, grouped = (r.group || "") === fr.group, colsSame = !cols || cols === colsWas;
@@ -16385,54 +16614,69 @@
               origDrop(k);
               return dropCopy(k);
             }
-            return (t === fr.saved ? Promise.resolve(fr.sha) : putOn(fr.path, t, fr.sha).then(function(sha) {
-              return sha === null ? joinBack(fr, t).then(function(x) {
-                t = x.text;
-                join3 = x.j ? { k, j: x.j, other: x.other } : null;
-                if (x.d) {
-                  r.text = t;
-                  r.svg = x.d.svg;
-                  r.width = x.d.width;
-                  r.height = x.d.height;
-                }
-                return x.sha;
-              }) : sha;
-            })).then(function(sha) {
-              fr.saved = t;
-              fr.sha = sha;
-              r.at = Date.now();
-              return keep3().then(function() {
-                if (colsSame) return;
-                return putOn("maps/colours/" + fr.site + ".json", JSON.stringify(c, null, 1) + "\n", fr.colSha).then(function(cs) {
-                  if (cs) {
-                    fr.cols = cols;
-                    fr.colSha = cs;
-                  } else said.push(r.title + ": its colours were changed on GitHub too. GitHub\u2019s are kept.");
-                  return keep3();
-                });
-              }).then(function() {
-                if (/^maps\/sbgn-ml\//.test(fr.path)) return;
-                if (!named) renamed[fr.site] = { was: fr.title, to: r.title };
-                return (named ? Promise.resolve() : toSiteName(fr.site, fr.title, r.title).then(function() {
-                  fr.title = r.title;
-                  return keep3();
-                }, function(e) {
-                  delete renamed[fr.site];
-                  throw e;
-                })).then(function() {
-                  return grouped ? null : toSiteGroup(fr.site, r.group || "", 0).then(function() {
-                    fr.group = r.group || "";
+            if (t !== fr.saved) return siteGone(fr).then(function(g) {
+              if (g === "forever") return putBack(k, r, fr, t).then(function(n) {
+                back2++;
+                said.push(r.title + " was deleted on GitHub meanwhile. Put back with your changes.");
+                return n;
+              });
+              if (g === "bin") return siteBin(fr.site, false).then(function() {
+                said.push(r.title + " was in Deleted on GitHub. Put back with your changes.");
+                return go();
+              });
+              return go();
+            });
+            return go();
+            function go() {
+              return (t === fr.saved ? Promise.resolve(fr.sha) : putOn(fr.path, t, fr.sha).then(function(sha) {
+                return sha === null ? joinBack(fr, t).then(function(x) {
+                  t = x.text;
+                  join3 = x.j ? { k, j: x.j, other: x.other } : null;
+                  if (x.d) {
+                    r.text = t;
+                    r.svg = x.d.svg;
+                    r.width = x.d.width;
+                    r.height = x.d.height;
+                  }
+                  return x.sha;
+                }) : sha;
+              })).then(function(sha) {
+                fr.saved = t;
+                fr.sha = sha;
+                r.at = Date.now();
+                return keep3().then(function() {
+                  if (colsSame) return;
+                  return putOn("maps/colours/" + fr.site + ".json", JSON.stringify(c, null, 1) + "\n", fr.colSha).then(function(cs) {
+                    if (cs) {
+                      fr.cols = cols;
+                      fr.colSha = cs;
+                    } else said.push(r.title + ": its colours were changed on GitHub too. GitHub\u2019s are kept.");
                     return keep3();
                   });
+                }).then(function() {
+                  if (/^maps\/sbgn-ml\//.test(fr.path)) return;
+                  if (!named) renamed[fr.site] = { was: fr.title, to: r.title };
+                  return (named ? Promise.resolve() : toSiteName(fr.site, fr.title, r.title).then(function() {
+                    fr.title = r.title;
+                    return keep3();
+                  }, function(e) {
+                    delete renamed[fr.site];
+                    throw e;
+                  })).then(function() {
+                    return grouped ? null : toSiteGroup(fr.site, r.group || "", 0).then(function() {
+                      fr.group = r.group || "";
+                      return keep3();
+                    });
+                  });
+                }).then(function() {
+                  var n = Object.assign({}, r, { site: fr.site, path: fr.path, sha: fr.sha || null, saved: t, siteTitle: fr.title });
+                  delete n.from;
+                  back2++;
+                  if (join3) joins.push(join3);
+                  return minePut(n);
                 });
-              }).then(function() {
-                var n = Object.assign({}, r, { site: fr.site, path: fr.path, sha: fr.sha || null, saved: t, siteTitle: fr.title });
-                delete n.from;
-                back2++;
-                if (join3) joins.push(join3);
-                return minePut(n);
               });
-            });
+            }
           }).catch(function(e) {
             failed.push(r.title + " (" + (e && e.message ? e.message : e) + ")");
           });
@@ -16450,6 +16694,11 @@
           });
         });
       }, Promise.resolve());
+    }).then(function() {
+      return folderQueue(function() {
+        return fromSave(true);
+      }).catch(function() {
+      });
     }).then(function() {
       if (said.length || failed.length) tellBack(back2, said, failed);
     });
@@ -16505,6 +16754,499 @@
     });
     window.addEventListener("keydown", key, true);
     ok.focus();
+  }
+  var FROM_DIR;
+  var FROM_FILE;
+  var fromLast;
+  var fromTimer;
+  var fromBusy;
+  var fromKnown;
+  var fromLost;
+  var fromHeld;
+  var fromAsked;
+  var ownLost;
+  var ownSha;
+  var recIds;
+  function __run362() {
+    FROM_DIR = ".viewer", FROM_FILE = "from-github.json", fromLast = null, fromTimer = null, fromBusy = false, fromKnown = false;
+    fromLost = [], fromHeld = {}, fromAsked = false;
+    ownLost = [], ownSha = {}, recIds = {};
+  }
+  function textSha(k) {
+    var r = mine[k], c = ownSha[k];
+    if (c && c[0] === r.text) return Promise.resolve(c[1]);
+    return blobSha(r.text || "").then(function(h) {
+      ownSha[k] = [r.text, h];
+      return h;
+    });
+  }
+  function ownHere(r, w) {
+    return !!(r && !r.from && !r.site && r.mapId && w && w.name && !r.gone);
+  }
+  function fromEntry(r, w) {
+    var fr = r.from, e = { file: w && w.name ? w.name : null, site: fr.site, path: fr.path, sha: fr.sha || null, title: fr.title, group: fr.group || "" };
+    if (fr.mapId) e.id = fr.mapId;
+    if (fr.fileSha) e.fileSha = fr.fileSha;
+    if (fr.colSha) e.colSha = fr.colSha;
+    if (r.title !== fr.title) e.name = r.title;
+    if ((r.group || "") !== (fr.group || "")) e.in = r.group || "";
+    if (r.hidden) e.deleted = true;
+    return e;
+  }
+  function fromSave(force) {
+    if (fromBusy || !(force || fromKnown)) return Promise.resolve();
+    return folder().catch(function() {
+      return null;
+    }).then(function(f) {
+      if (!f) return;
+      var es = [], sites = {}, own2 = [], files = {};
+      Object.keys(mine).forEach(function(k) {
+        var r = mine[k], w = f.files[k];
+        if (ownHere(r, w)) {
+          own2.push(k);
+          return;
+        }
+        if (!r.from || !(w && w.name || r.hidden)) return;
+        sites[r.from.site] = 1;
+        es.push(fromEntry(r, w));
+      });
+      fromLost.forEach(function(e) {
+        if (!sites[e.site]) es.push(e);
+      });
+      return Promise.all(own2.map(textSha)).then(function(shas) {
+        own2.forEach(function(k, i) {
+          var w = f.files[k];
+          files[w.name] = 1;
+          es.push({ file: w.name, id: mine[k].mapId, fileSha: shas[i] });
+        });
+        ownLost.forEach(function(e) {
+          if (!files[e.file]) es.push(e);
+        });
+        if (!es.length && !force && !fromLast) return;
+        var json = es.length ? JSON.stringify({ about: "The IDs of the maps in this folder and, for those copied from GitHub, where they came from, so each keeps its ID. Written by the map viewer\u2019s editor.", repo: repo() || void 0, maps: es }, null, 1) + "\n" : "";
+        if (json === fromLast) return;
+        return f.dir.queryPermission({ mode: "readwrite" }).then(function(p) {
+          if (p !== "granted") return;
+          return f.dir.getDirectoryHandle(FROM_DIR, { create: !!json }).then(function(v) {
+            if (!json) return v.removeEntry(FROM_FILE).catch(function(e) {
+              if (!e || e.name !== "NotFoundError") throw e;
+            });
+            var h;
+            return v.getFileHandle(FROM_FILE, { create: true }).then(function(x) {
+              h = x;
+              return h.createWritable();
+            }).then(function(w) {
+              return w.write(json).then(function() {
+                return w.close();
+              });
+            }).then(function() {
+              return h.getFile();
+            }).then(function(fl) {
+              return fl.text();
+            }).then(function(back2) {
+              if (back2 !== json) throw new Error("the folder\u2019s record did not read back as written");
+            });
+          }, function(e) {
+            if (json || !e || e.name !== "NotFoundError" && e.name !== "TypeMismatchError") throw e;
+          }).then(function() {
+            fromLast = json;
+            fromKnown = true;
+          });
+        });
+      });
+    });
+  }
+  function fromSoon() {
+    if (fromTimer || fromBusy || !fromKnown) return;
+    fromTimer = setTimeout(function() {
+      fromTimer = null;
+      folderQueue(function() {
+        return fromSave(false);
+      }).catch(function() {
+      });
+    }, 200);
+  }
+  function fromRead(f) {
+    return f.dir.getDirectoryHandle(FROM_DIR).then(function(v) {
+      return v.getFileHandle(FROM_FILE);
+    }).then(function(h) {
+      return h.getFile();
+    }).then(function(fl) {
+      return fl.text();
+    }).then(function(t) {
+      var o = JSON.parse(t);
+      return o && Array.isArray(o.maps) ? o : null;
+    }, function() {
+      return null;
+    }).then(function(o) {
+      if (!o) return o;
+      return movedMap(o.maps.map(function(e) {
+        return e && e.id;
+      })).then(function(to) {
+        o.maps.forEach(function(e) {
+          if (e && to[e.id]) e.id = to[e.id];
+        });
+        return o;
+      });
+    });
+  }
+  function fromCopy(site2) {
+    return Object.keys(mine).filter(function(k) {
+      return mine[k].from && mine[k].from.site === site2;
+    })[0] || null;
+  }
+  function fromAttach(k, e, found) {
+    var r = mine[k], k0 = fromCopy(e.site), old = r.from && r.from.site === e.site ? r.from : k0 ? mine[k0].from : null;
+    if (r.from && r.from.site === e.site && !found) return Promise.resolve(false);
+    var fr = { site: e.site, path: e.path, sha: e.sha || null, title: e.title, group: e.group || "" };
+    if (e.id) fr.mapId = e.id;
+    if (e.fileSha) fr.fileSha = e.fileSha;
+    if (e.colSha) fr.colSha = e.colSha;
+    if (old && (old.sha || null) === fr.sha) fr.saved = old.saved;
+    if (old && old.colSha === fr.colSha) fr.cols = old.cols;
+    var n = Object.assign({}, r, { from: fr, title: e.name != null ? e.name : e.title, group: found ? r.group || "" : e.in != null ? e.in : e.group || "" });
+    if (e.deleted) {
+      n.hidden = true;
+      n.deleted = n.deleted || Date.now();
+    }
+    return (k0 && k0 !== k ? dropCopy(k0) : Promise.resolve()).then(function() {
+      return minePut(n);
+    }).then(function() {
+      return true;
+    });
+  }
+  function fromMark(e) {
+    var k0 = fromCopy(e.site);
+    if (k0) return minePut(Object.assign({}, mine[k0], { hidden: true, gone: true, text: "", svg: "" }));
+    return minePut({
+      id: newId(),
+      title: e.name || e.title,
+      file: "",
+      text: "",
+      svg: "",
+      width: 0,
+      height: 0,
+      at: Date.now(),
+      hidden: true,
+      gone: true,
+      group: e.in != null ? e.in : e.group || "",
+      from: { site: e.site, path: e.path, sha: e.sha || null, title: e.title, group: e.group || "", mapId: e.id }
+    });
+  }
+  function fromAdopt(ask2) {
+    var changed2 = false;
+    return mineIn.then(folder).catch(function() {
+      return null;
+    }).then(function(f) {
+      if (!f) return;
+      return f.dir.queryPermission({ mode: "read" }).then(function(p) {
+        return p === "granted" ? fromRead(f).then(function(r) {
+          return r || false;
+        }) : null;
+      }, function() {
+        return null;
+      }).then(function(rec) {
+        if (rec === null || rec && rec.repo && repo() && rec.repo !== repo()) return;
+        fromKnown = true;
+        if (!rec) {
+          fromSoon();
+          return;
+        }
+        var es = rec.maps.filter(function(e) {
+          return e && typeof e.site === "string" && typeof e.path === "string";
+        }), byName = {}, claimed = {}, lost2 = [];
+        var owns = rec.maps.filter(function(e) {
+          return e && !e.site && typeof e.file === "string" && typeof e.id === "string";
+        }), ownGot = {}, ownNamed = {}, ownLeft = [], ghosts2 = {};
+        owns.forEach(function(e) {
+          recIds[e.id] = 1;
+          ownNamed[e.file] = 1;
+        });
+        es.forEach(function(e) {
+          if (e.id) recIds[e.id] = 1;
+        });
+        Object.keys(f.files).forEach(function(k) {
+          var w = f.files[k];
+          if (mine[k] && w && w.name) byName[w.name] = k;
+        });
+        return owns.reduce(function(q, e) {
+          return q.then(function() {
+            return hasFile(f, e.file);
+          }).then(function(there) {
+            var k = byName[e.file], r = k && mine[k];
+            if (k && !there) ghosts2[k] = 1;
+            if (!there || !r || r.from || r.site || ownGot[k]) {
+              ownLeft.push(e);
+              return;
+            }
+            ownGot[k] = 1;
+            return ownTake(k, e.id, ghosts2).then(function(c) {
+              changed2 = changed2 || c;
+            });
+          });
+        }, Promise.resolve()).then(function() {
+          return es.reduce(function(q, e) {
+            return q.then(function() {
+              if (!e.file) {
+                if (e.deleted && !fromCopy(e.site)) {
+                  changed2 = true;
+                  return fromMark(e);
+                }
+                return;
+              }
+              return hasFile(f, e.file).then(function(there) {
+                var k = there ? byName[e.file] : null;
+                if (there && !k) return;
+                if (k) {
+                  claimed[k] = 1;
+                  return fromAttach(k, e, false).then(function(c) {
+                    changed2 = changed2 || c;
+                  });
+                }
+                if (e.deleted) {
+                  if (!fromCopy(e.site)) {
+                    changed2 = true;
+                    return fromMark(e);
+                  }
+                  return;
+                }
+                lost2.push(e);
+              });
+            });
+          }, Promise.resolve());
+        }).then(function() {
+          Object.keys(mine).forEach(function(k) {
+            if (mine[k].from) claimed[k] = 1;
+          });
+          var free2 = Object.keys(mine).filter(function(k) {
+            var r = mine[k];
+            return !claimed[k] && !r.site && !r.hidden && f.files[k] && f.files[k].name && f.files[k].name.indexOf(BIN_DIR + "/") !== 0;
+          });
+          return Promise.all(free2.map(function(k) {
+            return blobSha(mine[k].text);
+          })).then(function(shas) {
+            var left = [];
+            return lost2.reduce(function(q, e) {
+              return q.then(function() {
+                var i = free2.findIndex(function(k, j) {
+                  return !claimed[k] && (shas[j] === e.fileSha || shas[j] === e.sha);
+                });
+                if (i < 0) {
+                  left.push(e);
+                  return;
+                }
+                claimed[free2[i]] = 1;
+                changed2 = true;
+                return fromAttach(free2[i], Object.assign({}, e, { file: f.files[free2[i]].name }), true);
+              });
+            }, Promise.resolve()).then(function() {
+              ownLost = [];
+              return ownLeft.reduce(function(q, e) {
+                return q.then(function() {
+                  var i = e.fileSha ? free2.findIndex(function(k, j) {
+                    return !claimed[k] && !ownGot[k] && !ownNamed[f.files[k].name] && shas[j] === e.fileSha;
+                  }) : -1;
+                  if (i >= 0) {
+                    ownGot[free2[i]] = 1;
+                    return ownTake(free2[i], e.id, ghosts2).then(function(c) {
+                      changed2 = true;
+                    });
+                  }
+                  return hasFile(f, e.file).then(function(there) {
+                    if (there) ownLost.push(e);
+                    else changed2 = true;
+                  });
+                });
+              }, Promise.resolve());
+            }).then(function() {
+              var open = free2.filter(function(k) {
+                return !claimed[k];
+              });
+              fromLost = left;
+              if (!ask2 || !left.length || fromAsked) return;
+              fromAsked = true;
+              return fromAsk(left, open, f).then(function(picks) {
+                if (!picks) {
+                  open.forEach(function(k) {
+                    fromHeld[k] = 1;
+                  });
+                  left.forEach(function(e) {
+                    var k0 = fromCopy(e.site);
+                    if (k0) fromHeld[k0] = 1;
+                  });
+                  return;
+                }
+                fromLost = [];
+                return picks.reduce(function(q, x, i) {
+                  var e = left[i];
+                  return q.then(function() {
+                    changed2 = true;
+                    if (x === "bin") return fromMark(e);
+                    if (x === "keep") {
+                      var k0 = fromCopy(e.site);
+                      return k0 ? dropCopy(k0) : null;
+                    }
+                    return fromAttach(x, Object.assign({}, e, { file: f.files[x].name }), true);
+                  });
+                }, Promise.resolve());
+              });
+            });
+          });
+        }).then(function() {
+          if (changed2) {
+            V.refreshMine();
+            fromSoon();
+          }
+        });
+      });
+    });
+  }
+  function ownTake(k, id, ghosts2) {
+    var r = mine[k];
+    if (!r || r.mapId === id) return Promise.resolve(false);
+    var was = r.mapId, q = Promise.resolve();
+    Object.keys(mine).forEach(function(j) {
+      var o = mine[j];
+      if (j === k || o.mapId !== id || o.site || o.from) return;
+      var t = {};
+      t[id] = 1;
+      q = q.then(function() {
+        return ghosts2 && ghosts2[j] ? dropCopy(j) : minePut(Object.assign({}, o, { mapId: mapIdNew(t) }));
+      });
+    });
+    return q.then(function() {
+      return minePut(Object.assign({}, r, { mapId: id }));
+    }).then(function() {
+      if (was && location.hash.slice(1).toLowerCase() === was) V.go(k);
+      return true;
+    });
+  }
+  function fromAsk(left, open, f) {
+    var esc2 = function(t) {
+      return String(t).replace(/[&<>"]/g, function(c) {
+        return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c];
+      });
+    };
+    var ext2 = function(p) {
+      var m = /\.[^./]+$/.exec(p || "");
+      return m ? m[0].toLowerCase() : "";
+    };
+    var dirOf2 = function(p) {
+      var i = (p || "").lastIndexOf("/");
+      return i < 0 ? "" : p.slice(0, i);
+    };
+    var near2 = function(a, b) {
+      a = gLeaf(a).toLowerCase();
+      b = gLeaf(b).toLowerCase();
+      var n = 0;
+      while (n < a.length && a.charAt(n) === b.charAt(n)) n++;
+      return n;
+    };
+    var rows = left.map(function(e) {
+      var c = open.filter(function(k) {
+        return ext2(f.files[k].name) === ext2(e.file);
+      }).sort(function(x, y) {
+        var px2 = f.files[x].name, py2 = f.files[y].name, dx = dirOf2(px2) === dirOf2(e.file) ? 1 : 0, dy = dirOf2(py2) === dirOf2(e.file) ? 1 : 0;
+        return dy - dx || near2(py2, e.file) - near2(px2, e.file) || (px2 < py2 ? -1 : 1);
+      });
+      return { e, c };
+    });
+    return new Promise(function(res) {
+      var veil = document.createElement("div"), w = document.createElement("div"), was = document.activeElement;
+      veil.className = "m2-me-veil";
+      w.className = "m2-ask m2-back m2-from";
+      w.setAttribute("role", "dialog");
+      w.setAttribute("aria-modal", "true");
+      w.setAttribute("aria-labelledby", "m2-from-h");
+      w.innerHTML = '<h3 id="m2-from-h">Maps not where they were</h3><p>' + (rows.length === 1 ? "This map was" : "These maps were") + " copied from GitHub to the folder, and " + (rows.length === 1 ? "its file is" : "their files are") + " not there under the same name any more.</p>" + rows.map(function(x, i) {
+        var o = x.c.map(function(k) {
+          return '<option value="' + esc2(k) + '">Update it from ' + esc2(f.files[k].name) + "</option>";
+        }).join("") + '<option value="keep">Keep it on GitHub as it is</option><option value="bin">Move it to Deleted on GitHub</option>';
+        return '<p class="m2-from-row"><label for="m2-from-' + i + '">' + (x.c.length ? "This looks like <b>" + esc2(x.e.name || x.e.title) + "</b> on GitHub (was " + esc2(x.e.file) + ")" : "<b>" + esc2(x.e.name || x.e.title) + "</b> (was " + esc2(x.e.file) + ") is not in the folder") + '</label><br><select id="m2-from-' + i + '">' + o + "</select></p>";
+      }).join("") + (open.length ? "<p>Files not chosen here go to GitHub as new maps.</p>" : "") + '<div class="m2-ask-row"><button type="button" class="m2-ask-no m2-from-later">Later</button><button type="button" class="m2-ask-yes m2-from-go">Continue</button></div>';
+      veil.appendChild(w);
+      document.body.appendChild(veil);
+      var sels = Array.prototype.slice.call(w.querySelectorAll("select")), go = w.querySelector(".m2-from-go"), later = w.querySelector(".m2-from-later");
+      var keys = [].concat(sels, [later, go]);
+      var close = function(v) {
+        veil.remove();
+        window.removeEventListener("keydown", key, true);
+        if (was && was.isConnected && was.focus) was.focus();
+        res(v);
+      };
+      var key = function(e) {
+        e.stopImmediatePropagation();
+        if (e.key === "Escape") {
+          e.preventDefault();
+          close(null);
+        } else if (e.key === "Tab") {
+          e.preventDefault();
+          var i = keys.indexOf(document.activeElement);
+          keys[(i + (e.shiftKey ? keys.length - 1 : 1)) % keys.length].focus();
+        }
+      };
+      sels.forEach(function(s) {
+        s.addEventListener("change", function() {
+          var taken2 = sels.map(function(x) {
+            return x.value;
+          });
+          sels.forEach(function(x, i) {
+            Array.prototype.forEach.call(x.options, function(op) {
+              op.disabled = op.value !== "keep" && op.value !== "bin" && taken2.indexOf(op.value) >= 0 && taken2[i] !== op.value;
+            });
+          });
+        });
+      });
+      var seen2 = {};
+      sels.forEach(function(s) {
+        var op = Array.prototype.filter.call(s.options, function(o) {
+          return o.value !== "keep" && o.value !== "bin" && !seen2[o.value];
+        })[0];
+        s.value = op ? op.value : "keep";
+        if (op) seen2[op.value] = 1;
+      });
+      if (sels[0]) sels[0].dispatchEvent(new Event("change"));
+      later.addEventListener("click", function() {
+        close(null);
+      });
+      go.addEventListener("click", function() {
+        close(sels.map(function(s) {
+          return s.value;
+        }));
+      });
+      window.addEventListener("keydown", key, true);
+      go.focus();
+    });
+  }
+  function blobText(sha) {
+    return api("/git/blobs/" + sha).then(ghJson).then(function(d) {
+      return textOf(d.content || "");
+    });
+  }
+  function fromBase(fr) {
+    return Promise.all([
+      fr.saved === void 0 && fr.sha ? blobText(fr.sha).then(function(t) {
+        fr.saved = t;
+      }) : null,
+      fr.cols === void 0 && fr.colSha ? blobText(fr.colSha).then(function(t) {
+        fr.cols = t;
+      }) : null
+    ]);
+  }
+  function siteGone(fr) {
+    if (/^maps\/sbgn-ml\//.test(fr.path)) return Promise.resolve("");
+    return ghRaw("maps/" + fr.site + ".md").then(function(p) {
+      return !p ? "forever" : /^deleted:/m.test(p.text) ? "bin" : "";
+    });
+  }
+  function putBack(k, r, fr, t) {
+    var ext2 = siteExt(t) || (/\.[^./]+$/.exec(fr.path) || [""])[0];
+    return toSiteMany([{ title: r.title, ext: ext2, text: t, group: r.group || "", order: siteOrder(r.group || ""), mapId: fr.mapId, ownId: true }]).then(function(a) {
+      if (a[0].err) throw a[0].err;
+      var n = onSite(Object.assign({}, r), a[0], r.title);
+      delete n.from;
+      return idSaid(fr.mapId, n, minePut(n));
+    });
   }
   var BIN_KEY;
   function __run202() {
@@ -17390,6 +18132,24 @@
     for (var i = 0; i < ids.length; i++) if (t.path[ids[i]] === path) return ids[i];
     return null;
   }
+  function plMid(id) {
+    var m = V.byId && V.byId[id];
+    if (!m) (V.siteList || []).some(function(x) {
+      return (x.id === id || webRowId(x) === id) && (m = x);
+    });
+    var h = m ? idNow(m) : idGiven && idGiven[id];
+    return h ? h.id : void 0;
+  }
+  function plIdForm() {
+    return placesOn() && import_places.default.newer(plc.rows);
+  }
+  function plRowMid(id) {
+    if (!plIdForm()) return void 0;
+    var r = plc.rows.filter(function(x) {
+      return x.kind === "map" && x.id === id && x.mapId && x.deleted !== "forever";
+    })[0];
+    return r ? r.mapId : void 0;
+  }
   function placesHas(id) {
     return !!id && placesOn() && plc.rows.some(function(r) {
       return r.kind === "map" && r.id === id;
@@ -17417,7 +18177,8 @@
     return list3.map(function(m) {
       if (m.mine || !m.priv) return m;
       var pg = m.pageGroup !== void 0 ? m.pageGroup : m.group || "", po = m.pageGroup !== void 0 ? m.pageOrder : m.order, p = at2[m.id];
-      return Object.assign({}, m, p ? { group: p.path, order: p.i } : { group: pg, order: 1e6 + (po || 0) }, { placed: true, pageGroup: pg, pageOrder: po });
+      var rid = plRowMid(m.id);
+      return Object.assign({}, m, p ? { group: p.path, order: p.i } : { group: pg, order: 1e6 + (po || 0) }, { placed: true, pageGroup: pg, pageOrder: po }, rid ? { mapId: rid } : {});
     });
   }
   var plNew;
@@ -17490,6 +18251,7 @@
     var o = {};
     if (plc) plc.rows.forEach(function(r) {
       if (r.kind === "folder") o[r.id] = 1;
+      else if (r.mapId) o[r.mapId] = 1;
     });
     (V.maps || []).forEach(function(m) {
       if (m.mapId) o[m.mapId] = 1;
@@ -18171,7 +18933,10 @@
         st.put(r, "files");
       };
       return q;
-    }, "folder");
+    }, "folder").then(function(x) {
+      fromSoon();
+      return x;
+    });
   }
   function fileMove(f, id, at2, to) {
     return hasFile(f, to).then(function(x) {
@@ -18404,6 +19169,7 @@
         }, "mine").catch(function() {
         });
         folderErase(m.id);
+        fromSoon();
       } else {
         site2.push(m.id);
         if (pageless(m)) gone.push({ id: m.id, path: m.editPath });
@@ -18652,13 +19418,13 @@
     return fwd;
   }
   function listMade(run) {
-    var ks = [], at2 = location.hash.slice(1);
+    var ks = [], at2 = V.current ? V.current.id : location.hash.slice(1);
     var e = {
       undo: function() {
         return fwd.then(function() {
           var on1 = ks.some(function(k) {
             var c = listCur(k.id, k.site);
-            return c && c.id === location.hash.slice(1);
+            return c && V.current && c.id === V.current.id;
           });
           return Promise.resolve(binKeys(ks)).then(function() {
             if (on1 && at2 && V.byId[at2] && !V.byId[at2].binned) V.go(at2);
@@ -18926,7 +19692,7 @@
           before = sib.length ? sib[0].id : null;
         }
       }
-      acts.push({ do: "put", kind: "map", id: ids[i], space: sp, folder: f.id, before, name: it.title || "" }, { do: "mark", kind: "map", id: ids[i], space: sp, deleted: "" });
+      acts.push({ do: "put", kind: "map", id: ids[i], space: sp, folder: f.id, before, name: it.title || "", mapId: it.mapId || void 0 }, { do: "mark", kind: "map", id: ids[i], space: sp, deleted: "" });
     });
     placesDo(acts, ids.length === 1 ? "Map added in the viewer: " + ids[0] : ids.length + " maps added in the viewer");
   }
@@ -18947,7 +19713,7 @@
     var acts = f.acts.concat(w ? w.acts : []), b = before === true ? "^" : before ? mine[before] ? mine[before].site || null : before : null;
     var put2 = function(l, sp, folder2) {
       var b0 = b && b !== "^" && !plRow("map", b, sp) ? null : b;
-      for (var i = l.length - 1; i >= 0; i--) acts.push({ do: "put", kind: "map", id: l[i], space: sp, folder: folder2, before: i === l.length - 1 ? b0 : l[i + 1] });
+      for (var i = l.length - 1; i >= 0; i--) acts.push({ do: "put", kind: "map", id: l[i], space: sp, folder: folder2, before: i === l.length - 1 ? b0 : l[i + 1], mapId: plMid(l[i]) });
     };
     put2(ps, "github", f.id);
     if (w) put2(webs, "website", w.id);
@@ -19084,7 +19850,9 @@
       e.publishedAt = meta.published;
       e.tag = "public";
     }
-    if (/^[0-9a-hjkmnp-tv-z]{6,}$/.test(meta["map-id"] || "")) e.mapId = meta["map-id"];
+    var rowId = plRowMid(id);
+    if (rowId) e.mapId = rowId;
+    else if (/^[0-9a-hjkmnp-tv-z]{6,}$/.test(meta["map-id"] || "")) e.mapId = meta["map-id"];
     if (sbOwnKind(c.text)) sbOwnEntry(e, function() {
       return c.text;
     }, "maps/" + id + ext2);
@@ -19573,6 +20341,7 @@
     __run333();
     __run342();
     __run352();
+    __run362();
   }
 
   // editor/src/create.js
@@ -20100,8 +20869,12 @@
   function palLookNow() {
     return palViews() && sbFormAf() ? "sbgn" : "rn";
   }
-  function palBtn(attr, title, sign) {
-    return '<button type="button" ' + attr + ' title="' + title + '" aria-label="' + title + '" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">' + sign + "</svg></button>";
+  function palTab(lang, title, name2) {
+    return '<button type="button" role="tab" data-lang="' + lang + '" title="' + title + '" aria-label="' + title + '" aria-selected="false" tabindex="-1">' + name2 + "</button>";
+  }
+  function palTabLine() {
+    var t = pal.querySelector(".m2-ed-pnot");
+    if (t && V.tabLine && t.offsetWidth) V.tabLine(t);
   }
   function palView(look, name2, title) {
     return '<button type="button" role="radio" data-look="' + look + '" title="' + title + '" aria-label="' + title + '" aria-checked="false"><span class="m2-ed-radio" aria-hidden="true"></span>' + name2 + "</button>";
@@ -20126,7 +20899,7 @@
   }
   var palSignsEl;
   function __run67() {
-    pal.innerHTML = '<div class="m2-ed-prow m2-ed-pnot" role="group" aria-label="Notation">' + palBtn('data-lang="pd"', "Process Description", '<text x="12" y="17.3" text-anchor="middle" font-size="15">PD</text>') + palBtn('data-lang="af"', "Activity Flow", '<text x="12" y="17.3" text-anchor="middle" font-size="15">AF</text>') + '</div><div class="m2-ed-plook" role="radiogroup" aria-label="Activity Flow view">' + palTip(palView("rn", "Reduced notation view", "Reduced notation view: each activity saved as its entity, the file Process Description"), "Reduced notation view", INFO.rn) + palTip(palView("sbgn", "SBGN AF view", "SBGN Activity Flow view: each entity saved as its SBGN activity, the file Activity Flow"), "SBGN Activity Flow view", INFO.sbgn) + '</div><div class="m2-ed-pfold"><button type="button" class="m2-ed-pfoldb" aria-expanded="false" title="The map\u2019s choices and the limits"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg><span>Notation</span><span class="m2-ed-pfoldv"></span></button></div><div class="m2-ed-pfoldin" hidden><div class="m2-ed-pblk m2-ed-psbgn">' + palTip('<label class="m2-ed-phyb" title="Ticked, new drawing keeps to SBGN alone. Unticked, also what goes beyond it."><input type="checkbox" data-pair="sbgn"><span>Strict SBGN</span></label>', "Strict SBGN", INFO.sbgnPd) + '</div><div class="m2-ed-pblk m2-ed-pcdc">' + palTip('<label class="m2-ed-phyb" title="Ticked, only what CellDesigner and MINERVA can hold. Unticked, also tags, submap terminals, demerging arcs and Activity Flow delays."><input type="checkbox" data-pair="cdc"><span>CellDesigner compatible</span></label>', "CellDesigner compatible", INFO.cdc) + '</div><div class="m2-ed-pblk m2-ed-pstrict">' + palTip('<label class="m2-ed-phyb" title="Ticked, a modulation or a logic gate\u2019s output ends on a process only. Unticked (the default), it may also end on an entity (reduced notation)."><input type="checkbox" data-pair="rn"><span>Process Description only</span></label>', "Process Description only", INFO.strict) + '</div><div class="m2-ed-plim" hidden></div><div class="m2-ed-pfsep"></div><div class="m2-ed-pblk m2-ed-pprot">' + palTip('<label class="m2-ed-phyb" title="Ticked, every protein activity has an auxiliary unit, drawn and saved."><input type="checkbox" data-pair="prot"><span>Protein auxiliary unit</span></label>', "Protein auxiliary unit", INFO.prot) + '</div><div class="m2-ed-pblk m2-ed-pbind" hidden>' + palTip('<label class="m2-ed-phyb" title="Ticked, bindings drawn as association and dissociation."><input type="checkbox" data-pair="bind"><span>Association and dissociation</span></label>', "Association and dissociation", INFO.bind) + '</div><div class="m2-ed-psec m2-ed-pclone" hidden><div class="m2-ed-pblk">' + palTip('<label class="m2-ed-phyb" title="Ticked, glyphs drawn more than once carry a clone marker."><input type="checkbox" data-pair="clones"><span>Show clone markers</span></label>', "Clone markers", INFO.clone) + '</div><table class="m2-ed-ptab m2-ed-pccol" hidden><tbody><tr><th><label for="m2-ed-pccol-f">Colour</label></th><td><span class="m2-ed-pc"><input type="color" tabindex="-1" aria-label="Clone marker colour, picker"><input type="text" id="m2-ed-pccol-f" spellcheck="false" autocomplete="off" placeholder="#BDBDBD" title="#RRGGBB; empty, grey"></span></td></tr><tr><th><label for="m2-ed-pccol-t">Transparency</label></th><td><span class="m2-ed-pc"><input type="number" id="m2-ed-pccol-t" min="0" max="100" step="1" placeholder="0" title="0 %, solid; 100 %, not seen"><span>%</span></span></td></tr></tbody></table></div><div class="m2-ed-pblk m2-ed-psites" hidden>' + palTip('<label class="m2-ed-phyb" title="Ticked, sites drawn on their state variables."><input type="checkbox" data-pair="sites"><span>Show sites</span></label>', "Show sites", INFO.sites) + '</div></div><div class="m2-ed-psigns"></div>';
+    pal.innerHTML = '<div class="m2-ed-pnot" role="tablist" aria-label="Notation"><svg aria-hidden="true"><path/></svg>' + palTab("pd", "Process Description", "PD") + palTab("af", "Activity Flow", "AF") + '</div><div class="m2-ed-plook" role="radiogroup" aria-label="Activity Flow view">' + palTip(palView("rn", "Reduced notation view", "Reduced notation view: each activity saved as its entity, the file Process Description"), "Reduced notation view", INFO.rn) + palTip(palView("sbgn", "SBGN AF view", "SBGN Activity Flow view: each entity saved as its SBGN activity, the file Activity Flow"), "SBGN Activity Flow view", INFO.sbgn) + '</div><div class="m2-ed-pfold"><button type="button" class="m2-ed-pfoldb" aria-expanded="false" title="The map\u2019s choices and the limits"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg><span>Notation</span><span class="m2-ed-pfoldv"></span></button></div><div class="m2-ed-pfoldin" hidden><div class="m2-ed-pblk m2-ed-psbgn">' + palTip('<label class="m2-ed-phyb" title="Ticked, new drawing keeps to SBGN alone. Unticked, also what goes beyond it."><input type="checkbox" data-pair="sbgn"><span>Strict SBGN</span></label>', "Strict SBGN", INFO.sbgnPd) + '</div><div class="m2-ed-pblk m2-ed-pcdc">' + palTip('<label class="m2-ed-phyb" title="Ticked, only what CellDesigner and MINERVA can hold. Unticked, also tags, submap terminals, demerging arcs and Activity Flow delays."><input type="checkbox" data-pair="cdc"><span>CellDesigner compatible</span></label>', "CellDesigner compatible", INFO.cdc) + '</div><div class="m2-ed-pblk m2-ed-pstrict">' + palTip('<label class="m2-ed-phyb" title="Ticked, a modulation or a logic gate\u2019s output ends on a process only. Unticked (the default), it may also end on an entity (reduced notation)."><input type="checkbox" data-pair="rn"><span>Process Description only</span></label>', "Process Description only", INFO.strict) + '</div><div class="m2-ed-plim" hidden></div><div class="m2-ed-pfsep"></div><div class="m2-ed-pblk m2-ed-pprot">' + palTip('<label class="m2-ed-phyb" title="Ticked, every protein activity has an auxiliary unit, drawn and saved."><input type="checkbox" data-pair="prot"><span>Protein auxiliary unit</span></label>', "Protein auxiliary unit", INFO.prot) + '</div><div class="m2-ed-pblk m2-ed-pbind" hidden>' + palTip('<label class="m2-ed-phyb" title="Ticked, bindings drawn as association and dissociation."><input type="checkbox" data-pair="bind"><span>Association and dissociation</span></label>', "Association and dissociation", INFO.bind) + '</div><div class="m2-ed-psec m2-ed-pclone" hidden><div class="m2-ed-pblk">' + palTip('<label class="m2-ed-phyb" title="Ticked, glyphs drawn more than once carry a clone marker."><input type="checkbox" data-pair="clones"><span>Show clone markers</span></label>', "Clone markers", INFO.clone) + '</div><table class="m2-ed-ptab m2-ed-pccol" hidden><tbody><tr><th><label for="m2-ed-pccol-f">Colour</label></th><td><span class="m2-ed-pc"><input type="color" tabindex="-1" aria-label="Clone marker colour, picker"><input type="text" id="m2-ed-pccol-f" spellcheck="false" autocomplete="off" placeholder="#BDBDBD" title="#RRGGBB; empty, grey"></span></td></tr><tr><th><label for="m2-ed-pccol-t">Transparency</label></th><td><span class="m2-ed-pc"><input type="number" id="m2-ed-pccol-t" min="0" max="100" step="1" placeholder="0" title="0 %, solid; 100 %, not seen"><span>%</span></span></td></tr></tbody></table></div><div class="m2-ed-pblk m2-ed-psites" hidden>' + palTip('<label class="m2-ed-phyb" title="Ticked, sites drawn on their state variables."><input type="checkbox" data-pair="sites"><span>Show sites</span></label>', "Show sites", INFO.sites) + '</div></div><div class="m2-ed-psigns"></div>';
     palSignsEl = pal.querySelector(".m2-ed-psigns");
   }
   function palBlocks() {
@@ -20144,6 +20917,20 @@
   }
   function __run76() {
     if (window.ResizeObserver) new ResizeObserver(palBlocks).observe(palSignsEl);
+    if (window.ResizeObserver) new ResizeObserver(palTabLine).observe(pal.querySelector(".m2-ed-pnot"));
+    pal.querySelector(".m2-ed-pnot").addEventListener("keydown", function(e) {
+      if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+      var l = Array.prototype.filter.call(e.currentTarget.querySelectorAll("button[data-lang]"), function(b) {
+        return !b.disabled;
+      }), i = l.indexOf(document.activeElement);
+      e.preventDefault();
+      e.stopPropagation();
+      var n = l[(i + (e.key === "ArrowRight" ? 1 : l.length - 1)) % l.length];
+      if (n) {
+        n.click();
+        n.focus();
+      }
+    });
   }
   function palKey() {
     return palLangNow() === "pd" ? "pd" : palLookNow() + (protOn ? "P" : "");
@@ -20498,8 +21285,11 @@
       r.remove();
     });
     Array.prototype.forEach.call(pal.querySelectorAll("[data-lang]"), function(b) {
-      b.setAttribute("aria-pressed", String(b.dataset.lang === lang));
+      var on2 = b.dataset.lang === lang;
+      b.setAttribute("aria-selected", String(on2));
+      b.tabIndex = on2 ? 0 : -1;
     });
+    palTabLine();
     Array.prototype.forEach.call(pal.querySelectorAll("[data-look]"), function(b) {
       b.setAttribute("aria-checked", String(b.dataset.look === look));
     });
@@ -21513,6 +22303,9 @@
   function kindKey(i) {
     return nodes2[i] ? shared.F.kind(nodes2[i]) : null;
   }
+  function selMany(k) {
+    return k >= 0 && shared.selN.length > 1 && shared.selN.indexOf(k) >= 0;
+  }
   function selectKind(i) {
     var key = kindKey(i);
     if (key == null) return;
@@ -21548,7 +22341,7 @@
       ii.late = true;
       return ii;
     }
-    var it = sbNodeItems(), h = rclick && palOn() && !svAt(rclick) ? hit(rclick) : null, pi = ii.length ? ii : h && h.n != null && h.p == null ? sbPicItems(h.n) : [];
+    var it = sbNodeItems(), h = rclick && palOn() && !svAt(rclick) ? hit(rclick) : null, pi = ii.length ? ii : h && h.n != null && h.p == null && !selMany(h.n) ? sbPicItems(h.n) : [];
     if (!pi.length) return it;
     var out = (it || []).concat(pi);
     out.late = it ? !!it.late : true;
@@ -21577,6 +22370,7 @@
     var au = k >= 0 && afMap() ? sbJs.activities(shared.text)[nodes2[k].id] : null;
     if (au == null && k >= 0 && afMap() && palKind() === "af" && !nodes2[k].kids.length) au = sbJs.unitFor(nodes2[k].shape.kind);
     if (au === void 0) au = null;
+    if (au != null && selMany(k)) return null;
     if (au != null) {
       var aid = nodes2[k].id, setU = function(u) {
         return function() {
@@ -21613,6 +22407,7 @@
       }).concat(au ? [["Remove unit of information", setU("")]] : []).concat(texts);
     }
     var gc = k >= 0 && nodes2[k].shape.kind === "Operator" ? sbJs.classOf(srcEd(), nodes2[k].id) : "";
+    if (/^(and|or|not)$/.test(gc) && selMany(k)) return null;
     if (/^(and|or|not)$/.test(gc)) {
       var gid = nodes2[k].id;
       var gins = edges2.filter(function(q) {
@@ -21629,6 +22424,34 @@
     var ec = k >= 0 && !afKind() && !svAt(P) ? sbJs.classOf(srcEd(), nodes2[k].id) || "" : "", eb = ec.replace(/ multimer$/, "");
     if (sbJs.ENTITIES.indexOf(eb) >= 0) {
       var eid = nodes2[k].id, eout = [], emulti = isMulti(k), ek = k;
+      if (selMany(k)) {
+        var base = function(i) {
+          return (sbJs.classOf(srcEd(), nodes2[i].id) || "").replace(/ multimer$/, "");
+        };
+        var eids = shared.selN.filter(function(i) {
+          return sbJs.ENTITIES.indexOf(base(i)) >= 0;
+        }).map(function(i) {
+          return nodes2[i].id;
+        });
+        var same2 = eids.every(function(x) {
+          return base(nodes2.findIndex(function(n) {
+            return n.id === x;
+          })) === eb;
+        });
+        eout.push(["Change identity", subItem(function(r, done) {
+          return kindWindow(r, sbJs.ENTITIES.map(function(c) {
+            return { name: c[0].toUpperCase() + c.slice(1), own: same2 && c === eb, go: function() {
+              var t2 = shared.text;
+              eids.forEach(function(x) {
+                t2 = sbJs.entityKind(t2, x, c);
+              });
+              commit(t2, { name: "entity kind", sel: eids, quiet: true });
+            } };
+          }), done);
+        })]);
+        eout.late = true;
+        return eout;
+      }
       if (eb === "macromolecule") eout.push(["Add state variable", function() {
         makeState(P);
       }], ["Add unit of information", function() {
@@ -21665,6 +22488,7 @@
       eout.late = true;
       return eout;
     }
+    if (ec === "perturbing agent" && selMany(k)) return null;
     if (ec === "perturbing agent") {
       var paid = nodes2[k].id, pa = [["Add unit of information", function() {
         makeUnit(paid);
@@ -21673,6 +22497,7 @@
       return pa;
     }
     var cx = k < 0 && P && palOn() && !afKind() && !shared.afSbgn && !lineAt2(P) ? complexAt(P) : -1;
+    if (cx >= 0 && selMany(cx)) return null;
     if (cx >= 0) {
       var cxid = nodes2[cx].id, cxm = isMulti(cx), cxo = (cdcNo("state-variable-complex") ? [] : [["Add state variable", function() {
         makeState(P);
@@ -21694,8 +22519,20 @@
           var q = psigns.filter(function(s) {
             return s[0] === c;
           })[0];
-          return q && { name: q[1], own: c === pc, go: function() {
-            commit(sbJs.kind(shared.text, pid, c), { name: "process kind", sel: [pid], quiet: true });
+          var pids = selMany(k) ? shared.selN.filter(function(i) {
+            return nodes2[i].shape.kind === "Process" && sbJs.PROCESSES.indexOf(sbJs.classOf(srcEd(), nodes2[i].id)) >= 0;
+          }).map(function(i) {
+            return nodes2[i].id;
+          }) : [pid];
+          var pown = pids.every(function(x) {
+            return sbJs.classOf(srcEd(), x) === pc;
+          });
+          return q && { name: q[1], own: pown && c === pc, go: function() {
+            var t2 = shared.text;
+            pids.forEach(function(x) {
+              t2 = sbJs.kind(t2, x, c);
+            });
+            commit(t2, { name: "process kind", sel: pids, quiet: true });
           } };
         }).filter(Boolean), done);
       })]);
@@ -22422,7 +23259,7 @@
     window.m2EditLabel = function() {
       if (!on || V.current !== map || !rclick || cdPal() || tool || palOn() && svAt(rclick)) return null;
       var i = labelAt(rclick);
-      if (i < 0) return null;
+      if (i < 0 || selMany(i)) return null;
       var id = nodes2[i].id;
       return function() {
         typeIn(id, null);
@@ -22868,7 +23705,7 @@
       paint();
     }
   }
-  function __run362() {
+  function __run363() {
     window.addEventListener("keydown", function(e) {
       if (!cardSel || /input|textarea|select/i.test(document.activeElement.tagName) || e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.key === "Escape" && cardDrag && cardDrag.to) {
@@ -24706,8 +25543,8 @@
   function linesVals(sel2) {
     var pl = lineFmt().line, key = sel2.map(function(k) {
       return edges2[k] && edges2[k].id;
-    }).join("\0") + "" + (shared.F.beside() || shared.text) + "" + bendsOn();
-    if (linesMemo && linesMemo[0] === key) return linesMemo[1];
+    }).join("\0"), now = shared.F.beside() || shared.text, bo = bendsOn();
+    if (linesMemo && linesMemo[0] === key && linesMemo[1] === now && linesMemo[2] === bo) return linesMemo[3];
     var ks = sel2.filter(function(k) {
       return edges2[k] && edges2[k].path && (!pl.colour || pl.colour(k) != null);
     }), vals = null;
@@ -24743,7 +25580,7 @@
         return vals[r[0]];
       })) vals = null;
     }
-    linesMemo = [key, vals];
+    linesMemo = [key, now, bo, vals];
     return vals;
   }
   function allSame(vs) {
@@ -24761,8 +25598,8 @@
   function bothNow() {
     var pf = propFmt(), pl = pf && pf.line;
     if (!pf || !pf.widths || !pl || !pl.width || shared.svSel || !shared.selN.length || !shared.selE.length || propRx()) return null;
-    var key = shared.selN.join() + "" + shared.selE.join() + "" + (shared.F.beside() || shared.text);
-    if (bothMemo && bothMemo[0] === key) return bothMemo[1];
+    var key = shared.selN.join() + "" + shared.selE.join(), now = shared.F.beside() || shared.text;
+    if (bothMemo && bothMemo[0] === key && bothMemo[1] === now) return bothMemo[2];
     var ns = [], ks = [], vs = [], wv = function(w) {
       return w == null || !isFinite(w) ? "" : hundredths(w);
     };
@@ -24782,7 +25619,7 @@
       vs.push(wv(w));
     });
     var r = ns.length && ks.length ? { ns, ks, vs } : null;
-    bothMemo = [key, r];
+    bothMemo = [key, now, r];
     return r;
   }
   function bothShow(b, all) {
@@ -25299,7 +26136,7 @@
     __run334();
     __run343();
     __run353();
-    __run362();
+    __run363();
     __run372();
     __run38();
     __run633();
@@ -25955,7 +26792,8 @@
         [MOD + " + C, " + MOD + " + X, " + MOD + " + V", "copy, cut, paste what is selected, also into another map of the same format"],
         ["Esc", "clears the selection"],
         ["Delete", "remove what is selected, where it can be removed"],
-        ["E, or " + MOD + " + E", "switch between editing and viewing"]
+        ["E, or " + MOD + " + E", "switch between editing and viewing"],
+        ["Right click in the list, Add map from file; or a file dropped on the list", "opens your own map file in the list"]
       ]],
       ["Less obvious", ["Gesture", "What it does", "Maps"], [
         ["Double click a palette sign", "keeps it in hand for several uses, Esc lets go", "SBGN-ML, CellDesigner"],
@@ -25976,8 +26814,8 @@
         ["Right click on a bend point: Make bend curved or sharp", "that point alone a curve or a sharp corner, the rest of the line as it is", "SBGN-ML, GraphML"],
         ["Right click on lines: Lay along a circle", "the selected lines (or the one clicked, once it has bend points) curved along one circle through their ends", "SBGN-ML, GraphML"],
         ["Right click on a node of a selection: Make a circle (experimental)", "the loop among the selected nodes put on a circle (the one with the most of them; none when two tie; lit on the map while the pointer is on the item): every member at its own angle, each process turned with the circle, the lines between them along it, any number of processes", "SBGN-ML, GraphML"],
-        ["Right click on empty space: Add circle (experimental)", "a circle of its own, drawn while editing only: a node dragged near it lands on it and slides along it (a process at any angle, turned with it), a drag further takes it off; a member selected alone moves along it by the arrow keys (1, with Shift 10), never off it; a click inside or on one of its lines selects the circle (a second click on the line, the line), its corners or Diameter in Properties resize it (never smaller than its members need; a node joined to one member alone moves with it), with Circle grid ticked in Settings and the grid shown, light blue rings round it every Ring step (its own in Properties, else Settings' Ring step), and with Snap a node joined only to its members drops onto the nearest ring (where the radial line holds, at their crossing), Snap map to grid too; Grid off hides the rings, a drag inside or the arrow keys (1, with Shift 10) move it with them, Delete (its right-click: Remove circle) removes it and keeps the nodes where they are, its lines straight; the circle selected alone, Cmd+C (its right-click: Copy) copies the circle itself, no members, Cmd+X (Cut) copies it and removes it as Remove circle does, Cmd+V pastes an empty circle one grid step right and down; Distribute nodes evenly on its right-click spreads its members with equal room between them (members lined up with a node off the circle joined to them, and members shared with another circle, stay; several members selected: only they move); a member's right-click: Take off the circle; every member copied (Cmd+A, a selection) pastes as a circle again, and a circle whose last members are deleted or cut goes with them", "SBGN-ML, GraphML"],
-        ["Settings, Editing: Circle grid", "light blue rings round each circle at Settings' Ring step (16 until changed), or the circle's own (its Properties); with Snap on, a node joined only to one circle's members ends on a ring, guides kept only where they meet one; Shift pressed once the drag has begun: the square grid", "SBGN-ML, GraphML"],
+        ["Right click on empty space: Add circle (experimental)", "a circle of its own, drawn while editing only: a node dragged near it lands on it and slides along it (a process at any angle, turned with it), a drag further takes it off; a member selected alone moves along it by the arrow keys (1, with Shift 10), never off it; a click inside or on one of its lines selects the circle (a second click on the line, the line), its corners or Diameter in Properties resize it (never smaller than its members need; a node joined to one member alone moves with it), with Circle grid ticked in Settings and the grid shown, rings round it every Ring step (its own in Properties, else Settings' Ring step), and with Snap a node joined only to its members drops onto the nearest ring (where the radial line holds, at their crossing), Snap map to grid too; Grid off hides the rings, a drag inside or the arrow keys (1, with Shift 10) move it with them, Delete (its right-click: Remove circle) removes it and keeps the nodes where they are, its lines straight; the circle selected alone, Cmd+C (its right-click: Copy) copies the circle itself, no members, Cmd+X (Cut) copies it and removes it as Remove circle does, Cmd+V pastes an empty circle one grid step right and down; Distribute nodes evenly on its right-click spreads its members with equal room between them (members lined up with a node off the circle joined to them, and members shared with another circle, stay; several members selected: only they move); a member's right-click: Take off the circle; every member copied (Cmd+A, a selection) pastes as a circle again, and a circle whose last members are deleted or cut goes with them", "SBGN-ML, GraphML"],
+        ["Settings, Editing: Circle grid", "rings round each circle in the grid's grey, out to 120 from it on each side, the square grid left out there, at Grid size or the circle's own Ring step (its Properties), a light dot every 30 degrees on the outermost ring, and spokes across the rings every Angle step (5 degrees until changed, 0 at the top, every 15 degrees stronger); while a node that follows the square grid is dragged, the square grid over the rings; with Snap on, a circle made or resized has its centre on the grid and its diameter in whole ring steps, a node joined only to one circle's members ends where a ring crosses a spoke (a guide holding goes first: on the ring along it), a member sliding on its circle also stops at the spokes (its other stops first), and Snap map to grid puts those nodes on their nearest crossing, the members left as they are; Shift pressed once the drag has begun: the square grid", "SBGN-ML, GraphML"],
         ["Right click on a complex", "Name by members (A:B), Repack complex", "all"],
         ["Right click on a process or logic gate", "Turn process or Turn logic gate, a quarter clockwise", "SBGN-ML, GraphML"],
         ["Right click on a process: Put on line (Process on its line, experimental)", "the process on the straight line between its two neighbours, turned with it; dragged or moved by the arrow keys, it slides along it; Take off line sets it free", "SBGN-ML, GraphML"],
@@ -28045,6 +28883,8 @@
     }, function() {
     }).then(function() {
       return diskSync(null, true);
+    }).then(function() {
+      return fromAdopt(false);
     });
   }
   function siteEdited(f, h, m) {
@@ -28317,9 +29157,10 @@
       } catch (e) {
       }
     }
+    var inner = /^[A-Z]\w*Error: |^Error constructing the DOM|^NamespaceError/.test(msg) || /^(TypeError|ReferenceError|RangeError|SyntaxError|InternalError)$/.test(err && err.name || "");
     var say2 = function(at2) {
-      if (at2) console.warn("Editor error at " + at2 + ": " + msg.split("\n")[0]);
-      if (on) warn("Something went wrong (" + msg.split("\n")[0] + ")" + (back2 ? ". The map is back to your last change." : "."));
+      console.warn("Editor error" + (at2 ? " at " + at2 : "") + ": " + msg.split("\n")[0]);
+      if (on) warn("Something went wrong" + (inner ? ": the editor could not make this change" : " (" + msg.split("\n")[0] + ")") + (back2 ? ". The map is back to your last change." : "."));
     };
     where(stack).then(say2, function() {
       say2("");
@@ -28385,6 +29226,27 @@
     } catch (e) {
     }
   }
+  function tokHow() {
+    var r = [repo(), siteRepo()].filter(function(x, k, a) {
+      return x && a.indexOf(x) === k;
+    });
+    return 'A <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">fine-grained token</a>' + (r.length ? " for " + r.map(function(x) {
+      return escTok(x);
+    }).join(" and ") : "") + ", with Contents and Actions read and write. It stays in this browser.";
+  }
+  function escTok(t) {
+    return String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
+  }
+  function tokWatch(input, note4) {
+    var f = function() {
+      note4.hidden = !/^ghp_/.test(input.value.trim());
+    };
+    input.addEventListener("input", f);
+    f();
+  }
+  function tokClassic() {
+    return "This is a classic token: it can reach every repository of your account. A fine-grained token for these repositories alone is safer.";
+  }
   function ghAgain() {
     ghWant = true;
     ghForm(true);
@@ -28392,6 +29254,7 @@
   function ghForm(show) {
     var f = box2.querySelector("#m2-ed-gh");
     f.hidden = !show;
+    if (show) f.querySelector(".m2-set-note").innerHTML = tokHow();
     box2.querySelector("#m2-ed-gh-off").hidden = show || !repo();
   }
   function warn(t) {
@@ -30356,6 +31219,11 @@
     });
   }
   function __run245() {
+    var ghc = document.createElement("p");
+    ghc.className = "m2-set-note m2-tok-classic";
+    ghc.textContent = tokClassic();
+    box2.querySelector("#m2-ed-gh-go").before(ghc);
+    tokWatch(box2.querySelector("#m2-ed-gh-token"), ghc);
     box2.querySelector("#m2-ed-gh-go").addEventListener("click", function() {
       var v = box2.querySelector("#m2-ed-gh-token").value.trim();
       if (!v) return;
@@ -30495,7 +31363,7 @@
     var now = (from === "gh" ? "GitHub" + (repo() ? " (" + esc2(repo()) + ")" : "") : from === "folder" ? "Folder (" + esc2(V.folderName()) + ")" : "This browser") + '<button type="button" class="m2-ask-i m2-ask-nowi m2-itip" aria-label="About where maps are saved now" data-info="' + esc2(about[from]) + '" aria-expanded="false">' + info + "</button>";
     var cards = first ? canFolder ? cFolder + cGh + cBrowser : cBrowser + cGh + cFolder : from === "gh" ? (canFolder && !n ? "" : cFolder) + cBrowser : from === "folder" ? cGh + cBrowser : cFolder + cGh;
     var head = first ? "Where should your maps be saved?" : "Switch where maps are saved", nowP = first ? "" : '<p class="m2-ask-now">Now: ' + now + "</p>";
-    w.innerHTML = '<div class="m2-ask-pick"><h3 id="m2-ask-h">' + head + "</h3>" + nowP + cards + '<p class="m2-ask-say" hidden></p><button type="button" class="m2-ask-no">Cancel</button></div><div class="m2-ask-tok" hidden><h3 id="m2-ask-th">Work on GitHub</h3><input type="password" class="m2-ask-tin" placeholder="GitHub token" autocomplete="off" aria-label="GitHub token"><button type="button" class="m2-ask-go">Connect</button><p class="m2-ask-say" hidden></p><button type="button" class="m2-ask-no">Back</button></div><div class="m2-ask-busy" hidden><h3></h3><div class="m2-ask-bar"><i></i></div><p class="m2-ask-say"></p></div><div class="m2-ask-done" hidden><h3></h3><p>Every change is saved in this folder. GitHub is unchanged.</p><button type="button" class="m2-ask-ok">OK</button></div>';
+    w.innerHTML = '<div class="m2-ask-pick"><h3 id="m2-ask-h">' + head + "</h3>" + nowP + cards + '<p class="m2-ask-say" hidden></p><button type="button" class="m2-ask-no">Cancel</button></div><div class="m2-ask-tok" hidden><h3 id="m2-ask-th">Work on GitHub</h3><p class="m2-ask-how">' + tokHow() + '</p><input type="password" class="m2-ask-tin" placeholder="GitHub token" autocomplete="off" aria-label="GitHub token"><p class="m2-ask-how m2-tok-classic" hidden>' + tokClassic() + '</p><button type="button" class="m2-ask-go">Connect</button><p class="m2-ask-say" hidden></p><button type="button" class="m2-ask-no">Back</button></div><div class="m2-ask-busy" hidden><h3></h3><div class="m2-ask-bar"><i></i></div><p class="m2-ask-say"></p></div><div class="m2-ask-done" hidden><h3></h3><p>Every change is saved in this folder. GitHub is unchanged.</p><button type="button" class="m2-ask-ok">OK</button></div>';
     veil.appendChild(w);
     document.body.appendChild(veil);
     var busy2 = false, cardOpen = false;
@@ -30552,6 +31420,7 @@
       } : null);
     });
     var tsay = tok.querySelector(".m2-ask-say"), tin = tok.querySelector(".m2-ask-tin"), tgo = tok.querySelector(".m2-ask-go");
+    tokWatch(tin, tok.querySelector(".m2-tok-classic"));
     if (gh2) gh2.addEventListener("click", function() {
       pick.hidden = true;
       tok.hidden = false;
@@ -32027,10 +32896,17 @@
       });
     });
     var L = lit(), hlE = L.e, glyphs = L.g;
+    var copiesOf = null;
     var blueG = function(g) {
-      var cs = shared.copies.filter(function(c2) {
-        return c2[1] === g;
-      });
+      if (!copiesOf) {
+        copiesOf = /* @__PURE__ */ new Map();
+        shared.copies.forEach(function(c2) {
+          var l = copiesOf.get(c2[1]);
+          if (l) l.push(c2);
+          else copiesOf.set(c2[1], [c2]);
+        });
+      }
+      var cs = copiesOf.get(g) || [];
       if (cs.length) cs.forEach(function(c2) {
         if (c2[0].classList) c2[0].classList.add("m2-ed-blue");
       });
@@ -32278,7 +33154,7 @@
   function editing(e) {
     return on && V.current === map && !e.target.closest(".m2-ctrl, .m2-info, .m2-ed-type, #m2-keepbar");
   }
-  function __run363() {
+  function __run364() {
     V.view.addEventListener("pointerdown", function(e) {
       keyGuides = null;
       keyFlush();
@@ -32537,7 +33413,7 @@
       var kind = function(q) {
         return q.arc != null ? "arc" : q.c ? "centre" : q.s ? "side" : q.mid || q.rep ? "gap" : q.mir ? "mirror" + q.mir.side : q.ofs ? "next" : "?";
       };
-      return { dx: d.dx, dy: d.dy, x: (d.wx || []).map(kind), y: (d.wy || []).map(kind).concat(d.slant ? d.slant.map(function(q) {
+      return { dx: d.dx, dy: d.dy, marks: d.marks.length, x: (d.wx || []).map(kind), y: (d.wy || []).map(kind).concat(d.slant ? d.slant.map(function(q) {
         return q.axis ? "axis-turned" : "mirror-turned";
       }) : []), turned: d.slant || null };
     };
@@ -32904,6 +33780,27 @@
     d.marks.push([pt2(O[h], at2), pt2(c[h], at2)]);
     d.ext.push([pt2(O[h], O[w]), pt2(O[h], at2 + 4 * sd)], [pt2(c[h], sd > 0 ? b[w] + b[w + 2] : b[w]), pt2(c[h], at2 + 4 * sd)]);
   }
+  function frameMark(d, O, al, ac, c, b) {
+    var v = [c[0] - O[0], c[1] - O[1]], t = v[0] * al[0] + v[1] * al[1], w = v[0] * ac[0] + v[1] * ac[1];
+    if (Math.abs(t) < 1) return;
+    var sd = w >= 0 ? 1 : -1, half2 = Math.abs(ac[0]) * b[2] / 2 + Math.abs(ac[1]) * b[3] / 2, at2 = w + sd * (half2 + GAP_OUT);
+    var P = function(a1, a2) {
+      return [O[0] + a1 * al[0] + a2 * ac[0], O[1] + a1 * al[1] + a2 * ac[1]];
+    };
+    d.marks.push([P(0, at2), P(t, at2)]);
+    d.ext.push([O, P(0, at2 + 4 * sd)], [P(t, w + sd * half2), P(t, at2 + 4 * sd)]);
+  }
+  function mirrorMarks(d, used, at2, nb) {
+    d.marks = d.marks || [];
+    d.ext = d.ext || [];
+    used.forEach(function(q) {
+      var F = q.F;
+      if (!F || q.axis) return;
+      var al = Math.abs(q.dir[0] * F.n[0] + q.dir[1] * F.n[1]) > 0.5 ? F.u : F.n, ac = al === F.u ? F.n : F.u;
+      frameMark(d, F.O, al, ac, q.c, boxOf(q.m));
+      frameMark(d, F.O, al, ac, at2, nb);
+    });
+  }
   function snapNode(d) {
     d.guides = [];
     d.lines = [];
@@ -33005,13 +33902,17 @@
       var F2 = procFrame(j);
       if (!F2) return;
       if (!levelFrame(F2)) {
-        slant = slant.concat(mirrorLines(d.n, j, F2, true));
+        slant = slant.concat(mirrorLines(d.n, j, F2, true).map(function(q) {
+          q.F = F2;
+          return q;
+        }));
         slant.push({ R: F2.O, dir: F2.n, ax: "a", side: 0, c: F2.O, m: j, axis: true });
         return;
       }
       var hz = Math.abs(F2.u[0]) > 0.5;
       mirrorLines(d.n, j, F2, false).forEach(function(q) {
         var ax = q.ax === "a" === hz ? "x" : "y";
+        q.O = F2.O;
         add2(ax, ax === "x" ? cx : cy, q.R[ax === "x" ? 0 : 1], q.side === 1 ? 2 : 2.5, { mir: q });
       });
     });
@@ -33066,7 +33967,7 @@
     };
     ["x", "y"].forEach(function(ax) {
       var h = ax === "x" ? 0 : 1, w = 1 - h;
-      var gaps = [], rep = [];
+      var gaps = [], rep = [], near2 = null;
       (d["w" + ax] || []).forEach(function(q) {
         if (q.arc != null) {
           var P = ports(q.arc);
@@ -33074,7 +33975,9 @@
           return;
         }
         if (q.mir) {
-          mirrorShow(d, [q.mir], [F[0] + F[2] / 2, F[1] + F[3] / 2]);
+          var mc = [F[0] + F[2] / 2, F[1] + F[3] / 2], dm = Math.hypot(q.mir.c[0] - mc[0], q.mir.c[1] - mc[1]);
+          mirrorShow(d, [q.mir], mc);
+          if (!near2 || dm < near2.d) near2 = { q: q.mir, d: dm, c: mc };
           return;
         }
         if (q.ofs) {
@@ -33093,6 +33996,10 @@
         if (q.mid) gaps.push([q.mid[0], F], [F, q.mid[1]]);
         if (q.rep && (!rep[q.side] || dist(q.rep) < dist(rep[q.side].rep))) rep[q.side] = q;
       });
+      if (near2) {
+        offMark(d, near2.q.O, near2.q.c, boxOf(near2.q.m), ax);
+        offMark(d, near2.q.O, near2.c, F, ax);
+      }
       var has = function(a, b) {
         return gaps.some(function(g) {
           return g[0] === a && g[1] === b;
@@ -33137,7 +34044,10 @@
       });
       if (gaps.length) mark2(gaps, k > 0 && mid(F) > mean / k + 0.5);
     });
-    if (mp) mirrorShow(d, mp.used, [F[0] + F[2] / 2, F[1] + F[3] / 2]);
+    if (mp) {
+      mirrorShow(d, mp.used, [F[0] + F[2] / 2, F[1] + F[3] / 2]);
+      mirrorMarks(d, mp.used, [F[0] + F[2] / 2, F[1] + F[3] / 2], F);
+    }
   }
   function onGrid(d) {
     var X, Y2, st;
@@ -33806,7 +34716,7 @@
     __run314();
     __run344();
     __run354();
-    __run363();
+    __run364();
     __run373();
     __run382();
     __run392();
@@ -34851,6 +35761,7 @@
       if (!A1) return null;
     }
     A = A1;
+    if (!round && gridSet.snap) C[2] = onGridC(C, C[2])[2];
     var at2 = {}, stay = {};
     order.forEach(function(i, j) {
       var id = nodes2[i].id;
@@ -35478,19 +36389,20 @@
       var sh = drag2 && drag2.as && drag2.as[c.id] || drag && mv && shared.ringAs && shared.ringAs[c.id];
       var C = drag2 && drag2.k === k ? drag2.C : sh || circleOf(c), X = sx(C[0]), Yc = sy(C[1]), R = C[2] * V.z;
       var caught2 = k === snapAt && !!drag && !(railed1 && railed1.k === k);
-      if (k === sel || caught2 || k === hov) under2.push('<circle class="' + (k === sel || caught2 ? "m2-ed-ringsel" : "m2-ed-ringhov") + '" cx="' + f1(C[0]) + '" cy="' + f1(C[1]) + '" r="' + f1(C[2]) + '" stroke-width="' + f1(Math.max(2 / V.z, 4)) + '"/>');
+      if (k === sel || caught2 || k === hov) under2.push('<circle class="' + (k === sel || caught2 ? "m2-ed-ringsel" : "m2-ed-ringhov") + '" cx="' + f1(C[0]) + '" cy="' + f1(C[1]) + '" r="' + f1(C[2]) + '" stroke-width="8"/>');
       over.push('<circle class="m2-ed-ring" cx="' + f1(X) + '" cy="' + f1(Yc) + '" r="' + f1(R) + '"/>');
       var pz = shared.poseNow, shown2 = !!pz && c.m.some(function(id) {
         var i = idx()[id];
         return i != null && !!pz[i];
       });
+      var gw2 = ' fill="none" stroke-width="' + f1(1.5 / V.z) + '" stroke-dasharray="' + f1(5 / V.z) + " " + f1(4 / V.z) + '"/>';
       ringGaps(c, k, C, (drag2 && drag2.k === k || !!sh) && !shown2).forEach(function(g) {
         if (g[1] - g[0] >= 2 * Math.PI - 1e-6) {
-          over.push('<circle class="m2-ed-ringgap" cx="' + f1(X) + '" cy="' + f1(Yc) + '" r="' + f1(R) + '"/>');
+          under2.push('<circle class="m2-ed-ringgap" cx="' + f1(C[0]) + '" cy="' + f1(C[1]) + '" r="' + f1(C[2]) + '"' + gw2);
           return;
         }
-        var p0 = [X + R * Math.cos(g[0]), Yc + R * Math.sin(g[0])], p1 = [X + R * Math.cos(g[1]), Yc + R * Math.sin(g[1])];
-        over.push('<path class="m2-ed-ringgap" d="M' + f1(p0[0]) + " " + f1(p0[1]) + "A" + f1(R) + " " + f1(R) + " 0 " + (g[1] - g[0] > Math.PI ? 1 : 0) + " 1 " + f1(p1[0]) + " " + f1(p1[1]) + '"/>');
+        var p0 = [C[0] + C[2] * Math.cos(g[0]), C[1] + C[2] * Math.sin(g[0])], p1 = [C[0] + C[2] * Math.cos(g[1]), C[1] + C[2] * Math.sin(g[1])];
+        under2.push('<path class="m2-ed-ringgap" d="M' + f1(p0[0]) + " " + f1(p0[1]) + "A" + f1(C[2]) + " " + f1(C[2]) + " 0 " + (g[1] - g[0] > Math.PI ? 1 : 0) + " 1 " + f1(p1[0]) + " " + f1(p1[1]) + '"' + gw2);
       });
       if (k === sel) {
         var hs = Math.max(2, HANDLE * V.z), o = 3.3 * V.z, L0 = sx(C[0] - C[2]) - o, T0 = sy(C[1] - C[2]) - o, R0 = sx(C[0] + C[2]) + o, B0 = sy(C[1] + C[2]) + o;
@@ -35992,7 +36904,7 @@
       var rr2 = railR(C, i, phi);
       (d.ring.st[best] || (d.ring.st[best] = stops(c, i))).forEach(function(q2) {
         var g = Math.abs(wrapPi(q2.a - phi)) * rr2;
-        if (g <= 8 / V.z && (!st || g < st.g)) st = { a: q2.a, j: q2.j, g };
+        if (g <= 8 / V.z && (!st || st.sp && !q2.sp || !!st.sp === !!q2.sp && g < st.g)) st = { a: q2.a, j: q2.j, g, sp: q2.sp };
       });
       if (st) phi = st.a;
     }
@@ -36133,11 +37045,13 @@
           var Pc = centre(o.j), u = [Pc[0] - o.C[0], Pc[1] - o.C[1]], l = Math.hypot(u[0], u[1]);
           if (l < 1e-6) return;
           u = [u[0] / l, u[1] / l];
-          mirrorLines(i, o.j, { O: Pc, u: [-u[1], u[0]], n: u }, false, function(m) {
+          var Fr = { O: Pc, u: [-u[1], u[0]], n: u };
+          mirrorLines(i, o.j, Fr, false, function(m) {
             return !!memberC(m, L);
           }).forEach(function(q2) {
             if (q2.ax === "a") {
               q2.C = o.C;
+              q2.F = Fr;
               mir.push(q2);
             }
           });
@@ -36209,7 +37123,10 @@
       d.ringE = bst.o.E;
       d.ringQ = bst.q;
     }
-    if (mp) d.ringMir = mp.used[0];
+    if (mp) {
+      d.ringMir = mp.used[0];
+      d.ringFull = !!mp.full;
+    }
     if (!keepAx) {
       d.guides = [];
       d.lines = [];
@@ -36223,6 +37140,7 @@
     if (mp) {
       d.crosses = d.crosses || [];
       mirrorShow(d, mp.used, to);
+      mirrorMarks(d, mp.used, to, [to[0] - b[2] / 2, to[1] - b[3] / 2, b[2], b[3]]);
     }
     if (gp) {
       d.marks = (d.marks || []).concat(gp.marks);
@@ -36230,18 +37148,57 @@
     }
   }
   var REACH;
-  var ringDef;
   function stepOf(c) {
-    if (c.step > 0) return Math.max(1, c.step);
-    if (ringDef == null) {
+    return c && c.step > 0 ? Math.max(1, c.step) : gridSet.step;
+  }
+  var angDef;
+  function angStep() {
+    if (angDef == null) {
       var v;
       try {
-        v = +localStorage.getItem("atlas-circle-ring");
+        v = +localStorage.getItem("atlas-circle-angle");
       } catch (e) {
       }
-      ringDef = v >= 1 && v <= 200 ? Math.round(v) : 16;
+      angDef = v >= 1 && v <= 90 ? Math.round(v) : 5;
     }
-    return ringDef;
+    return angDef;
+  }
+  function spokeGap(c) {
+    return stepOf(c) * Math.SQRT1_2;
+  }
+  function spokeSteps(c, g) {
+    var st = angStep(), o = [st].concat([10, 30].filter(function(x) {
+      return x > st && x % st === 0;
+    }));
+    if (c) {
+      var s = stepOf(c), Ro = Math.max(c.r, c.r + ringsN(s) * s);
+      for (var f = st / 2; f >= st / 64 && Ro * f * Math.PI / 180 >= g - 1e-9; f /= 2) o.unshift(f);
+    }
+    return o;
+  }
+  function spokeEnd(c, d, g) {
+    if (d % 90 === 0) return 0;
+    var S = spokeSteps(c, g), i = S.length - 1, s = stepOf(c);
+    while (i > 0 && d % S[i]) i--;
+    var r = g / (S[i] * Math.PI / 180);
+    return Math.max(s, c.r + Math.ceil((r - c.r) / s - 1e-9) * s);
+  }
+  function spokeX(c, R, a) {
+    var w = wrapUp(a + Math.PI / 2) * 180 / Math.PI, G2 = spokeGap(c), S = spokeSteps(c, G2).concat([90]), best = null, bd = Infinity;
+    S.forEach(function(x) {
+      var d = Math.round(w / x) * x % 360, g = Math.abs(((w - d) % 360 + 540) % 360 - 180);
+      if (g < bd - 1e-9 && spokeEnd(c, d, G2) <= R + 1e-6) {
+        bd = g;
+        best = d;
+      }
+    });
+    if (best == null) return null;
+    var b = (best - 90) * Math.PI / 180;
+    return [c.x + R * Math.cos(b), c.y + R * Math.sin(b)];
+  }
+  function gridAt(c, q) {
+    var a = angleOf([c.x, c.y], q.at);
+    return spokeX(c, q.R, a) || q.at;
   }
   function ringsN(s) {
     return Math.min(200, Math.max(1, Math.round(REACH / s)));
@@ -36255,34 +37212,57 @@
   }
   function ringsOfC(c) {
     var s = stepOf(c), n = ringsN(s), o = [];
-    for (var k = -n; k <= n; k++) if (k && c.r + k * s >= s) o.push([c.r + k * s, k]);
+    for (var k = -Math.floor(c.r / s); k <= n; k++) if (k && c.r + k * s >= s) o.push([c.r + k * s, k]);
     return o;
   }
   function ringPaint(cx, scr, z) {
     if (!active() || !ringsOn()) return;
-    var dk = document.documentElement.getAttribute("data-theme") === "dark", rgb = dk ? "120,175,255" : "30,110,220";
+    var dk = document.documentElement.getAttribute("data-theme") === "dark", rgb = dk ? "255,255,255" : "0,0,0", A = dk ? [0.09, 0.16, 0.26, 0.36] : [0.07, 0.13, 0.22, 0.32];
     var L = list2(), nd = drag && drag.n != null && !drag.ringFree && mv && mv.n && mv.n.size === 1 && gridSet.snap && snapAt < 0 ? drag : null, kd = nd ? ringOwner(nd.n, L) : -1;
+    if (!L.length) return;
+    var sq2 = squareDrag(L), fa = sq2 ? 0.35 : 1;
     var shown2 = L.map(function(c0, k) {
       var sh = drag2 && drag2.as && drag2.as[c0.id] || drag && mv && shared.ringAs && shared.ringAs[c0.id], L0 = drag2 && drag2.k === k ? drag2.C : sh;
       var c = L0 ? { x: L0[0], y: L0[1], r: L0[2], step: c0.step } : c0;
       return { c, C: scr(c.x, c.y), Q: ringsOfC(c), s: stepOf(c) };
     });
-    if (kd >= 0 && shown2[kd].Q.length) {
-      var F = shown2[kd], r0 = Math.max(0, F.Q[0][0] - F.s / 2), r1 = F.Q[F.Q.length - 1][0] + F.s / 2;
+    shown2.forEach(function(F) {
+      if (!F.Q.length || sq2) return;
       cx.save();
       cx.globalCompositeOperation = "destination-out";
-      cx.fillStyle = "rgba(0,0,0,.75)";
+      cx.fillStyle = "#000";
       cx.beginPath();
-      cx.arc(F.C[0], F.C[1], r1 * z, 0, 2 * Math.PI);
-      cx.arc(F.C[0], F.C[1], r0 * z, 0, 2 * Math.PI, true);
+      cx.arc(F.C[0], F.C[1], Math.max(F.c.r, F.Q[F.Q.length - 1][0]) * z, 0, 2 * Math.PI);
       cx.fill();
       cx.restore();
-    }
-    shown2.forEach(function(S, k) {
+    });
+    var fr = frontOf(L, kd), order = [fr].concat(L.map(function(_, k) {
+      return k;
+    }).filter(function(k) {
+      return k !== fr;
+    }));
+    shown2.forEach(function(S) {
+      S.Ro = Math.max(S.c.r, S.Q.length ? S.Q[S.Q.length - 1][0] : 0) * z;
+    });
+    order.slice().reverse().forEach(function(k, i) {
+      var S = shown2[k];
+      cx.save();
+      order.slice(0, order.length - 1 - i).forEach(function(k2) {
+        var F = shown2[k2];
+        if (!F.Q.length) return;
+        cx.beginPath();
+        cx.rect(-1e6, -1e6, 2e6, 2e6);
+        cx.arc(F.C[0], F.C[1], F.Ro, 0, 2 * Math.PI, true);
+        cx.clip("evenodd");
+      });
+      paintOne(S, k);
+      cx.restore();
+    });
+    function paintOne(S, k) {
       var c = S.c, s = S.s, m = 1, C = S.C, Q = S.Q, on1 = k === kd;
       while (s * m * V.z < 6) m *= 2;
       [0, 1].forEach(function(strong) {
-        cx.strokeStyle = "rgba(" + rgb + "," + (strong ? 0.3 : 0.16) * (on1 ? 1.6 : 1) + ")";
+        cx.strokeStyle = "rgba(" + rgb + "," + A[strong] * fa + ")";
         cx.beginPath();
         Q.forEach(function(q2) {
           if (q2[1] % m || (q2[1] / m % 2 + 2) % 2 !== (strong ? 0 : 1)) return;
@@ -36291,26 +37271,76 @@
         });
         cx.stroke();
       });
+      if (Q.length) {
+        var b1 = Math.max(c.r, Q[Q.length - 1][0]), g = Math.max(spokeGap(c), 6 / V.z), st = spokeSteps(c, g)[0], K = Math.ceil(360 / st - 1e-9);
+        [0, 1].forEach(function(strong) {
+          cx.strokeStyle = "rgba(" + rgb + "," + A[strong] * fa + ")";
+          cx.beginPath();
+          for (var j = 0; j < K; j++) {
+            if (j * st % 15 === 0 !== !!strong) continue;
+            var b0 = spokeEnd(c, j * st, g);
+            if (b0 >= b1) continue;
+            var a = (j * st - 90) * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a);
+            cx.moveTo(C[0] + b0 * z * ca, C[1] + b0 * z * sa);
+            cx.lineTo(C[0] + b1 * z * ca, C[1] + b1 * z * sa);
+          }
+          cx.stroke();
+        });
+      }
+      if (Q.length && Q[Q.length - 1][1] > 0) {
+        var Ro = Q[Q.length - 1][0] * z, dr = 1.8 * z;
+        cx.fillStyle = "rgba(" + rgb + "," + (dk ? 0.32 : 0.28) * fa + ")";
+        cx.beginPath();
+        for (var t = 0; t < 12; t++) {
+          var a2 = (t * 30 - 90) * Math.PI / 180, x2 = C[0] + Ro * Math.cos(a2), y2 = C[1] + Ro * Math.sin(a2);
+          cx.moveTo(x2 + dr, y2);
+          cx.arc(x2, y2, dr, 0, 2 * Math.PI);
+        }
+        cx.fill();
+      }
       cx.save();
       cx.lineWidth = 1.5;
-      cx.strokeStyle = "rgba(" + rgb + ",.55)";
+      cx.strokeStyle = "rgba(" + rgb + "," + A[2] * fa + ")";
       cx.beginPath();
       cx.arc(C[0], C[1], c.r * z, 0, 2 * Math.PI);
       cx.stroke();
       if (on1) {
         var b = boxOf(nd.n), q = onRing(c, [b[0] + b[2] / 2 + (nd.dx || 0), b[1] + b[3] / 2 + (nd.dy || 0)]);
         if (q) {
-          cx.lineWidth = 2;
-          cx.strokeStyle = "rgba(" + rgb + ",.6)";
+          cx.lineWidth = 1.5;
+          cx.strokeStyle = "rgba(" + rgb + "," + A[3] + ")";
           cx.beginPath();
           cx.arc(C[0], C[1], q.R * z, 0, 2 * Math.PI);
           cx.stroke();
         }
       }
       cx.restore();
-    });
+    }
   }
-  function ringOwner(i, L, nb) {
+  function frontOf(L, kd) {
+    if (drag2 && drag2.k != null && L[drag2.k]) return drag2.k;
+    if (kd >= 0) return kd;
+    if (sel >= 0 && selKey === mapKey() && L[sel]) return sel;
+    var ns = (drag && drag.n != null ? [drag.n] : []).concat(shared.selN || []);
+    for (var i = 0; i < ns.length; i++) {
+      var n = nodes2[ns[i]];
+      if (!n) continue;
+      for (var k = 0; k < L.length; k++) if (L[k].m.indexOf(n.id) >= 0) return k;
+      var o = ringOwner(ns[i], L);
+      if (o >= 0) return o;
+    }
+    return 0;
+  }
+  function squareDrag(L) {
+    var d = drag;
+    if (!d || d.n == null || !mv || !mv.n || !(d.dx || d.dy) || drag2) return false;
+    if (d.ringFree || mv.n.size !== 1) return true;
+    var id = nodes2[d.n] && nodes2[d.n].id;
+    return !L.some(function(c) {
+      return c.m.indexOf(id) >= 0;
+    }) && ringOwner(d.n, L) < 0;
+  }
+  function ringOwner(i, L, nb, all) {
     var n = nodes2[i], o = [], open = false;
     if (!n || n.hub || n.comp || n.kids.length || !placeable(i) || L.some(function(c) {
       return c.m.indexOf(n.id) >= 0;
@@ -36329,6 +37359,11 @@
     for (var k = 0; k < L.length; k++) if (o.every(function(id) {
       return L[k].m.indexOf(id) >= 0;
     })) return k;
+    if (!all) {
+      for (k = 0; k < L.length; k++) if (o.some(function(id) {
+        return L[k].m.indexOf(id) >= 0;
+      })) return k;
+    }
     return -1;
   }
   function ringNbs() {
@@ -36345,16 +37380,55 @@
     var s = stepOf(c), l = Math.hypot(p[0] - c.x, p[1] - c.y), k = Math.round((l - c.r) / s);
     if (l < 1e-6) return null;
     if (!k) k = l >= c.r ? 1 : -1;
-    if (Math.abs(k) > ringsN(s) || c.r + k * s < s) return null;
+    if (k > ringsN(s) || c.r + k * s < s) return null;
     var R = c.r + k * s;
     return { R, at: [c.x + (p[0] - c.x) / l * R, c.y + (p[1] - c.y) / l * R] };
   }
+  function outside(i, c) {
+    var ix = idx(), out = [], seen2 = {};
+    (ringNbs()[i] || []).forEach(function(id) {
+      if (id == null || seen2[id] || c.m.indexOf(id) >= 0) return;
+      seen2[id] = 1;
+      var j = ix[id];
+      if (j == null || j === i) return;
+      out.push(centre(j));
+    });
+    return out;
+  }
+  function dotsOn(c, R, Ps) {
+    var o = [];
+    Ps.forEach(function(P) {
+      [0, 1].forEach(function(ax) {
+        var w = P[ax] - (ax ? c.y : c.x), h2 = R * R - w * w;
+        if (h2 < 0) return;
+        var r = Math.sqrt(h2);
+        [r, -r].forEach(function(u) {
+          o.push({ at: ax ? [c.x + u, P[1]] : [P[0], c.y + u], P, ax });
+        });
+      });
+    });
+    return o;
+  }
+  function ringDot(c, i, q) {
+    if (!q) return null;
+    var a = angleOf([c.x, c.y], q.at), lim = 16 / (V.z * V.pz()), best = null;
+    dotsOn(c, q.R, outside(i, c)).forEach(function(t) {
+      var g = q.R * Math.abs(wrapPi(angleOf([c.x, c.y], t.at) - a));
+      if (g <= lim && (!best || g < best.g)) {
+        best = t;
+        best.g = g;
+      }
+    });
+    return best;
+  }
   function ringPre(d) {
+    d.ringDot = null;
     d.ringHold = null;
     d.ringC = null;
     d.ringE = null;
     d.ringQ = null;
     d.ringMir = null;
+    d.ringFull = false;
   }
   function clearGuides(d) {
     d.gx = d.gy = false;
@@ -36371,9 +37445,21 @@
     if (k < 0) return;
     var c = L[k], b = boxOf(d.n), base = [b[0] + b[2] / 2, b[1] + b[3] / 2], P = at(e), rad = d.ringHold === "radial", p = null;
     var ownC = !!d.ringC && Math.abs(d.ringC[0] - c.x) <= 0.01 && Math.abs(d.ringC[1] - c.y) <= 0.01;
+    if (!(d.ringHold === "mirror" && d.ringFull) && !(rad && d.ringC && !ownC)) {
+      var pr = [base[0] + P[0] - d.x, base[1] + P[1] - d.y], dot2 = ringDot(c, d.n, onRing(c, pr));
+      if (dot2) {
+        clearGuides(d);
+        d.ringDot = dot2.at;
+        d.guides = [[dot2.P, dot2.at]];
+        d.dx = Math.round((dot2.at[0] - base[0]) * 100) / 100;
+        d.dy = Math.round((dot2.at[1] - base[1]) * 100) / 100;
+        return;
+      }
+    }
     if (d.ringHold === "mirror" || d.ringHold === "gap") {
       var ph = [base[0] + d.dx, base[1] + d.dy], qh = onRing(c, ph);
       if (!qh || Math.abs(Math.hypot(ph[0] - c.x, ph[1] - c.y) - qh.R) <= 0.5) return;
+      if (d.ringFull) return;
       clearGuides(d);
       var mq = d.ringHold === "mirror" && d.ringMir;
       if (mq) {
@@ -36383,6 +37469,7 @@
           if (Math.abs(tt - t0) <= stepOf(c)) {
             var tm = [mq.R[0] + mq.dir[0] * tt, mq.R[1] + mq.dir[1] * tt];
             mirrorShow(d, [mq], tm);
+            mirrorMarks(d, [mq], tm, [tm[0] - b[2] / 2, tm[1] - b[3] / 2, b[2], b[3]]);
             d.dx = Math.round((tm[0] - base[0]) * 100) / 100;
             d.dy = Math.round((tm[1] - base[1]) * 100) / 100;
             return;
@@ -36409,13 +37496,35 @@
         d.guides = [[E, to]];
         d.lines = [spoke([c.x, c.y], u, E, to)];
       }
-    } else if ((d.gx || d.gy) && !(d.gx && d.gy)) {
-      var ax = d.gx ? 0 : 1, v = base[ax] + (ax ? d.dy : d.dx), w = v - (ax ? c.y : c.x), h2 = q.R * q.R - w * w;
-      if (h2 >= 0) {
-        var o2 = Math.sqrt(h2), m = ax ? c.x : c.y, u = p[1 - ax] >= m ? o2 : -o2;
-        to = ax ? [m + u, v] : [v, m + u];
-      } else clearGuides(d);
-    } else clearGuides(d);
+    } else if (d.gx || d.gy) {
+      var hit2 = null, both = d.gx && d.gy, nb = both ? ringNbs()[d.n] || [] : [], ix = both ? idx() : null;
+      [0, 1].forEach(function(ax) {
+        if (!(ax ? d.gy : d.gx)) return;
+        var v = base[ax] + (ax ? d.dy : d.dx), w2 = v - (ax ? c.y : c.x), h2 = q.R * q.R - w2 * w2;
+        if (h2 < 0 || both && !nb.some(function(id) {
+          var j = id != null ? ix[id] : null;
+          if (j == null) return false;
+          var bj = boxOf(j);
+          return Math.abs(bj[ax] + bj[ax + 2] / 2 - v) <= 0.5;
+        })) return;
+        var o2 = Math.sqrt(h2), m = ax ? c.x : c.y, u2 = p[1 - ax] >= m ? o2 : -o2, t = ax ? [m + u2, v] : [v, m + u2], g = Math.hypot(t[0] - q.at[0], t[1] - q.at[1]);
+        if (!hit2 || g < hit2.g) hit2 = { to: t, g, ax };
+      });
+      if (hit2 && hit2.g > stepOf(c) / 2) hit2 = null;
+      if (hit2) {
+        to = hit2.to;
+        if (d.gx && d.gy) {
+          if (hit2.ax) d.gx = false;
+          else d.gy = false;
+        }
+      } else {
+        clearGuides(d);
+        to = gridAt(c, q);
+      }
+    } else {
+      clearGuides(d);
+      to = gridAt(c, q);
+    }
     d.dx = Math.round((to[0] - base[0]) * 100) / 100;
     d.dy = Math.round((to[1] - base[1]) * 100) / 100;
   }
@@ -36424,12 +37533,13 @@
     var L = list2(), got = [], nb = ringNbs(), off2 = 0;
     if (!L.length) return null;
     nodes2.forEach(function(n, i) {
-      var k = ringOwner(i, L, nb);
+      var k = ringOwner(i, L, nb, true);
       if (k < 0) return;
-      var b = boxOf(i), q = onRing(L[k], [b[0] + b[2] / 2, b[1] + b[3] / 2]);
+      var b = boxOf(i), c = L[k], q = onRing(c, [b[0] + b[2] / 2, b[1] + b[3] / 2]);
       if (!q) return;
       got.push({ id: n.id, k });
-      if (Math.hypot(q.at[0] - b[0] - b[2] / 2, q.at[1] - b[1] - b[3] / 2) > 0.01) off2++;
+      var to = gridAt(c, q);
+      if (Math.hypot(to[0] - b[0] - b[2] / 2, to[1] - b[1] - b[3] / 2) > 0.01) off2++;
     });
     return { ids: got.map(function(g) {
       return g.id;
@@ -36441,7 +37551,9 @@
         var i = ix[g.id], c = L2[g.k];
         if (i == null || !c) return;
         var b = boxOf(i), q = onRing(c, [b[0] + b[2] / 2, b[1] + b[3] / 2]);
-        if (q) nb2[i] = [q.at[0] - b[2] / 2, q.at[1] - b[3] / 2, b[2], b[3]].map(function(v) {
+        if (!q) return;
+        var to = gridAt(c, q);
+        nb2[i] = [to[0] - b[2] / 2, to[1] - b[3] / 2, b[2], b[3]].map(function(v) {
           return +fmt(v);
         });
       });
@@ -36568,9 +37680,9 @@
   function stops(c, i) {
     var C = circleOf(c), ix = idx(), TAU = 2 * Math.PI, a = angleOf(C, centre(i)), o = [], out = [], mem = {};
     c.m.forEach(function(id) {
-      var j = ix[id];
-      if (j != null) mem[j] = 1;
-      if (j != null && j !== i) o.push({ j, a: angleOf(C, centre(j)) });
+      var j2 = ix[id];
+      if (j2 != null) mem[j2] = 1;
+      if (j2 != null && j2 !== i) o.push({ j: j2, a: angleOf(C, centre(j2)) });
     });
     if (o.length) {
       var rel = function(x) {
@@ -36585,10 +37697,10 @@
     }
     var seen2 = {};
     edges2.forEach(function(e) {
-      var j = e.s === i ? e.t : e.t === i ? e.s : null;
-      if (j == null || j === i || mem[j] || seen2[j] || nodes2[j].comp) return;
-      seen2[j] = 1;
-      var q = centre(j);
+      var j2 = e.s === i ? e.t : e.t === i ? e.s : null;
+      if (j2 == null || j2 === i || mem[j2] || seen2[j2] || nodes2[j2].comp) return;
+      seen2[j2] = 1;
+      var q = centre(j2);
       [[q[1] - C[1], 1], [q[0] - C[0], 0]].forEach(function(w) {
         [1, -1].forEach(function(sg) {
           var a2 = null, rr2 = railR(C, i, a);
@@ -36601,10 +37713,13 @@
             a2 = w[1] ? Math.atan2(w[0], u) : Math.atan2(u, w[0]);
             rr2 = railR(C, i, a2);
           }
-          if (a2 != null) out.push({ a: a2, j });
+          if (a2 != null) out.push({ a: a2, j: j2 });
         });
       });
     });
+    if (ringsOn() && gridSet.snap) {
+      for (var G2 = spokeGap(c), s = spokeSteps(c, G2)[0], j = 0; j * s < 360 - 1e-9; j++) if (spokeEnd(c, j * s, G2) <= c.r + 1e-6) out.push({ a: (j * s - 90) * Math.PI / 180, sp: true });
+    }
     return out.filter(function(q) {
       var h = held2(c, i, q.a, true, null);
       return h != null && Math.abs(wrapPi(h - q.a)) < 1e-6;
@@ -37130,11 +38245,11 @@
       parse();
     }
   }
-  function onGridC(C, floor, free2) {
+  function onGridC(C, floor, free2, s) {
     if (!gridSet.snap || free2) return C;
-    var g = gridSet.step, k = Math.round(2 * C[2] / g);
-    if (k * g / 2 < (floor || 0) - 1e-9) k = Math.ceil(2 * floor / g - 1e-9);
-    return [Math.round(C[0] / g) * g, Math.round(C[1] / g) * g, Math.max(1, k) * g / 2];
+    var g = gridSet.step, rs = s > 0 ? s : 2 * g, k = Math.round(2 * C[2] / rs);
+    if (k * rs / 2 < (floor || 0) - 1e-9) k = Math.ceil(2 * floor / rs - 1e-9);
+    return [Math.round(C[0] / g) * g, Math.round(C[1] / g) * g, Math.max(1, k) * rs / 2];
   }
   function free(P) {
     var h = hit(P);
@@ -37296,7 +38411,7 @@
         var Q = at(ev);
         drag2.Q = Q;
         var fr = ev.altKey || ev.ctrlKey;
-        if (hd) drag2.C = onGridC([c.x, c.y, Math.max(floor, Math.round(c.r + Math.hypot(Q[0] - c.x, Q[1] - c.y) - d0))], floor, fr);
+        if (hd) drag2.C = onGridC([c.x, c.y, Math.max(floor, Math.round(c.r + Math.hypot(Q[0] - c.x, Q[1] - c.y) - d0))], floor, fr, c.step);
         else {
           var G0 = onGridC([Math.round(c.x + Q[0] - P[0]), Math.round(c.y + Q[1] - P[1]), c.r], floor, fr);
           drag2.C = [G0[0], G0[1], c.r];
@@ -37590,7 +38705,7 @@
     ANT = 10;
     ARROW = 11;
     RING_FOLLOW = Math.PI / 12;
-    REACH = 200;
+    REACH = 120;
     PLACES3 = [-Math.PI / 2, 0, Math.PI / 2, Math.PI];
     OFF = Math.PI / 720;
     escFor = false;
@@ -37653,7 +38768,7 @@
       return noteSays("ring").refuse ? "Not pasted (this map takes no circle)." : null;
     } });
     window.addEventListener("m2-circle-grid", function() {
-      ringDef = null;
+      angDef = null;
       if (active()) {
         propsMark(list2(), true);
         paint();
