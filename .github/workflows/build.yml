@@ -49,6 +49,7 @@ jobs:
         if: steps.data.outputs.read
         with:
           repository: ${{ github.repository_owner }}/${{ github.repository_owner }}-data
+          ref: main   # named, so checkout asks GitHub's API nothing (its default branch is a REST call on the token's hourly allowance)
           token: ${{ secrets.DATA_TOKEN }}
           path: .data
       # only the data's folders, never a file of the code; test-maps/ is published as it is (the demo's external
@@ -58,7 +59,7 @@ jobs:
       - if: steps.data.outputs.read
         run: |
           t=; python3 build.py --publish-all && t=test-maps
-          for d in maps $t cache; do [ -d .data/$d ] && cp -r .data/$d .; done
+          for d in maps $t cache annotation; do [ -d .data/$d ] && cp -r .data/$d .; done   # annotation/: Annotate's name tables, published at /annotation/
           if [ -f .data/places.tsv ]; then cp .data/places.tsv .; fi   # where each folder and map sits (build.py places), never published (_config.yml exclude)
           if [ -f .data/map-ids/moved.tsv ]; then mkdir -p map-ids && cp .data/map-ids/moved.tsv map-ids/; fi   # the old IDs and the new (build.py moved), published as atlas-data/moved.json only
           # the demo's SBML examples (sbml_group.py, the groups SBML and CaSQ models), drawn on every site
@@ -129,6 +130,7 @@ jobs:
         if: steps.branch.outputs.go
         with:
           repository: ${{ github.repository_owner }}/${{ github.repository_owner }}-data
+          ref: main   # named, so checkout asks GitHub's API nothing (its default branch is a REST call on the token's hourly allowance)
           token: ${{ secrets.DATA_TOKEN }}
           path: .data
       - uses: actions/setup-node@v4

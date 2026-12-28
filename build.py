@@ -540,9 +540,9 @@ def places():
                 if PLACES.get('form') == 'id':   # the newer form, keyed by map ID: an ID in two rows, a map in both tabs or a map row with no ID refuse the build
                     bad = [p for p in PLACES['problems'] if re.search(r'in two rows|in both tabs|no ID of', p)]
                     if bad:
-                        raise SystemExit('places.tsv refused: %d problem(s) of map IDs (node places.js read places.tsv in the working repository says which)' % len(bad))
+                        raise SystemExit('places.tsv refused: %d problem(s) of map IDs (node .github/map-ids/places.js read places.tsv names each; the editor and the Map IDs Action, .github/workflows/ids.yml, write the table without them)' % len(bad))
                 if PLACES['problems']:
-                    print('warning: places.tsv: %d problem(s) (node places.js read places.tsv in the working repository says which)' % len(PLACES['problems']))
+                    print('warning: places.tsv: %d problem(s) (node .github/map-ids/places.js read places.tsv names each; the editor and the Map IDs Action, .github/workflows/ids.yml, write the table without them)' % len(PLACES['problems']))
                 if PLACES.get('warnings'):   # what the older form still allows (a map with a row in both tabs), refused once the table is in the newer form
                     print('warning: places.tsv: %d map(s) with a row in both tabs' % len(PLACES['warnings']))
     return PLACES
@@ -594,7 +594,7 @@ def ids_from_places():
             e['map_id'] = m
             entry_rewrite(eid, e, body)
     if differ:
-        print('warning: places.tsv: %d page(s) whose map-id differs from their row, the row\'s kept (pages hold no map-id since piece 4a: tools/map-ids/strip.py in the working repository)' % differ)
+        print('warning: places.tsv: %d page(s) whose map-id differs from their row, the row\'s kept (the row holds the ID: the page\'s map-id line can be taken out)' % differ)
 
 
 def every_id():
@@ -607,12 +607,12 @@ def every_id():
         return
     bare = sorted(eid for eid, (e, body) in entries_written().items() if not e.get('map_id') and eid not in NO_ROW_ID)
     if bare:
-        raise SystemExit('places.tsv: %d map(s) shown with no ID, refused: %s (tools/map-ids/give.py in the working repository gives each its row and ID)' % (len(bare), ', '.join(bare[:20]) + (' ...' if len(bare) > 20 else '')))
+        raise SystemExit('places.tsv: %d map(s) shown with no ID, refused: %s (python3 .github/map-ids/give.py . gives each its row and ID; the Map IDs Action, .github/workflows/ids.yml, does so on each push, and the editor for the maps it saves)' % (len(bare), ', '.join(bare[:20]) + (' ...' if len(bare) > 20 else '')))
 
 
 def moved():
     # map-ids/moved.tsv of the data repository (two columns, old and new; book/map-ids-book/build.md, piece 4c): the IDs
-    # maps and folders had before, each to the ID it has now, a frozen list written once and only added to. Published
+    # maps and folders had before, each to the ID it has now, a list no line is ever taken out of; each line points at today's ID and is pointed again by script when that ID moves. Published
     # as atlas-data/moved.json ({old: new}), which the page reads only for an address whose ID no map or folder has.
     # Refused: an old ID that a row of places.tsv holds now (it would name two things), a new ID no row holds (each
     # line points straight at today's ID, no chains), an old ID given twice. A row deleted forever still counts as
@@ -641,6 +641,28 @@ def moved():
         raise SystemExit('map-ids/moved.tsv refused: ' + '; '.join(bad[:5]) + (' and %d more' % (len(bad) - 5) if len(bad) > 5 else ''))
     json.dump(out, open(os.path.join(ROOT, 'atlas-data', 'moved.json'), 'w', encoding='utf-8'), separators=(',', ':'), sort_keys=True)
     print('map-ids/moved.tsv: %d old ID(s) published' % len(out))
+
+
+def gone():
+    # the IDs of maps deleted forever (book/map-ids-book/review.md, point 4: a tombstone, as DataCite keeps one for an
+    # identifier withdrawn): places.tsv's rows with deleted forever whose ID no other row holds, published as
+    # atlas-data/gone.json ({ID: date}), which the page reads beside moved.json, only for an address whose ID no map or
+    # folder has, to say the map was deleted. An old ID of moved.tsv that points at one is looked up by its target, so
+    # nothing of moved.tsv is repeated here. No titles: a deleted map's title may be private. The date where the row
+    # keeps one (deleted forever on <date>), else '' (the deletion's date is not in the row, and the build reads no history)
+    got = places()
+    if not got or got.get('form') != 'id':
+        return
+    ms = [r for r in got.get('rows', []) if r['kind'] == 'map' and r.get('mapId')]
+    held = {r['mapId'] for r in ms if not str(r.get('deleted') or '').startswith('forever')}
+    out = {}
+    for r in ms:
+        d = str(r.get('deleted') or '')
+        if d.startswith('forever') and r['mapId'] not in held:
+            x = re.search(r'\d{4}-\d{2}-\d{2}', d)
+            out[r['mapId']] = max(out.get(r['mapId'], ''), x.group(0) if x else '')
+    json.dump(out, open(os.path.join(ROOT, 'atlas-data', 'gone.json'), 'w', encoding='utf-8'), separators=(',', ':'), sort_keys=True)
+    print('places.tsv: %d map ID(s) deleted forever published' % len(out))
 
 
 def by_tab(rows):
@@ -700,7 +722,7 @@ def place_all(data):
     if gone:
         say = 'places.tsv: %d row(s) of %s whose map is gone' % (len(gone), space)
         if got.get('form') == 'id':
-            raise SystemExit(say + ', refused (node places.js read places.tsv in the working repository says which)')
+            raise SystemExit(say + ', refused (node .github/map-ids/places.js read places.tsv names each; the editor and the Map IDs Action, .github/workflows/ids.yml, write the table without them)')
         print('warning: ' + say)
     seq = sorted((eid for eid in entries if mid(eid) in row), key=lambda eid: rank[mid(eid)])
     pid = {p: i for i, p in tree['path'].items()}   # a folder's path -> its ID
@@ -768,6 +790,9 @@ ENDINGS = (('-sbml.xml', 'SBML'), ('.xml', 'CellDesigner'), ('.graphml', 'GraphM
            ('.csv', 'Annotation'))
 
 
+QUAL = re.compile(rb'sbml/level3/version\d+/qual/')   # the namespace of SBML-qual (own.js EXTRA_QUAL)
+
+
 def extra(mid, meta):
     # maps/extra/<id>/: more downloads for one map, and its Newt and MINERVA links
     out = []
@@ -776,6 +801,8 @@ def extra(mid, meta):
         label = next((l for e, l in ENDINGS if name.lower().endswith(e)), None)
         if not label:
             continue
+        if label == 'SBML' and QUAL.search(open(f, 'rb').read(4000)):   # SBML-qual: a Boolean model, never a conversion of the map
+            label = 'Boolean model'
         shutil.copy(f, os.path.join(ROOT, 'downloads', name))
         out.append({'label': label, 'url': '/downloads/' + name})
     sbgn = [d['url'] for d in out if d['label'] == 'SBGN-ML']
@@ -837,7 +864,16 @@ def public_tests():
     return {l.split('#')[0].strip() for l in open(p, encoding='utf-8')} - {''}
 
 
-MAP_ENDINGS = ('.sbml', '.sbgn', '.xml', '.graphml')   # a map's file in maps/: of two files of one id the first here, the one the viewer's list takes (own.js rank)
+MAP_ENDINGS = ('.sbgn', '.xml', '.graphml', '.sbml')   # a map's file in maps/: of two files of one id the first here, the one the viewer's list takes (own.js rank); a drawing before a model of its id
+
+
+def a_map(f):   # a map's file of maps/ (or published/): never a model named -sbml.xml, which is an extra download (ENDINGS)
+    return f.endswith(MAP_ENDINGS) and not f.endswith('-sbml.xml')
+
+
+def drawn_beside(f):   # a model (<id>.sbml) beside a drawing of its id (<id>.sbgn, .xml, .graphml): the drawing is the map
+    stem = os.path.splitext(f)[0]
+    return f.endswith('.sbml') and any(os.path.exists(stem + e) and a_map(stem + e) for e in MAP_ENDINGS if e != '.sbml')
 PUBLIC = 'public-maps'   # the public versions staged by --stage-public, never committed (.gitignore, _config.yml exclude)
 
 
@@ -878,7 +914,7 @@ def stage_public(data):
             if git('cat-file', '-e', at + '^{commit}').returncode:
                 git('fetch', '-q', '--depth', '1', 'origin', at)
             files = git('ls-tree', '--name-only', at, 'maps/').stdout.decode().split()
-            src = next((f for f in ('maps/%s%s' % (mid, e) for e in MAP_ENDINGS) if f in files), None)   # of two files of one id the last of the build's order, as the viewer's list takes it
+            src = next((f for f in ('maps/%s%s' % (mid, e) for e in MAP_ENDINGS) if f in files), None)   # of two files of one id the first of MAP_ENDINGS, as the viewer's list takes it
             if not src:
                 print('warning: %s: its published commit was not found, or holds no map file of it; left off the site' % name)
                 continue
@@ -928,13 +964,13 @@ def number(v):
         return 0
 
 
-ID_FORM = r'^[0-9a-hjkmnp-tv-z]{6,}$'   # six or more characters of Crockford's base32, small letters (eight given, own.js mapIdNew)
+ID_FORM = r'^[0-9a-hjkmnp-tv-z]{6,}$'   # six or more characters of Crockford's base32, small letters (eight given, places.js newId)
 
 
 def ids_of(meta):
     # a map's short ID from its page (map-id), as an entry field; nothing where it has none. In places.tsv's newer form
     # the pages hold none: ids_from_places gives every entry its row's (piece 4a). Every map shown on a site with
-    # map_ids: yes has one, given when it is first shown there (own.js tabGo, or tools/map-ids/give.py)
+    # map_ids: yes has one, given when it is first shown there (places.js newId, through the editor or give.py)
     if not re.match(ID_FORM, meta.get('map-id') or ''):   # a table row's empty cell reads as None
         return {}
     return {'map_id': meta['map-id']}
@@ -960,10 +996,9 @@ def published(search, taken, folder='published'):
     # repository (stage_public), the same entries with published: the commit and
     # no edit_path (the owner edits the map and publishes the changes)
     own = folder == PUBLIC
-    for f in sorted(glob.glob(os.path.join(ROOT, folder, '*'))):
+    rank = lambda f: (MAP_ENDINGS.index(os.path.splitext(f)[1]), f)   # of two files of one id a drawing first, so a model of its id is left out
+    for f in sorted((f for f in glob.glob(os.path.join(ROOT, folder, '*')) if a_map(f)), key=rank):
         mid, ext = os.path.splitext(os.path.basename(f))
-        if ext not in ('.graphml', '.xml', '.sbgn', '.sbml'):
-            continue
         if mid in taken:
             print('warning: %s/%s left out: %s' % (folder, os.path.basename(f), 'another published file has its id' if mid in pub else 'a map of maps/ has its id'))
             continue
@@ -1030,7 +1065,7 @@ def private(out):
         shutil.rmtree(ad, ignore_errors=True)   # drawn again, all of them
     os.makedirs(ad, exist_ok=True)
     files = sorted(f for f in glob.glob(os.path.join(ROOT, 'maps', '*'))
-                   if os.path.splitext(f)[1] in ('.graphml', '.xml', '.sbgn', '.sbml') and not f.endswith('-sbml.xml'))
+                   if a_map(f) and not drawn_beside(f))
     want, drew, failed = set(), 0, 0
     tmp = tempfile.mkdtemp()
     try:
@@ -1082,10 +1117,11 @@ def main():
     search, sids = [], set()
     places()   # read first: a table that refuses the build stops it before any drawing
     moved()   # the old IDs, refused before any drawing too
+    gone()   # the IDs of maps deleted forever, said as deleted by the page
     data = publish_all()
     if not data:
         print('note: publish: all is not in _config.yml, so only the published maps and the group Tests are drawn')
-    sources = tests_only(sorted(glob.glob(os.path.join(ROOT, 'maps', '*.graphml')) + glob.glob(os.path.join(ROOT, 'maps', '*.xml'))), data)
+    sources = tests_only(sorted(f for f in glob.glob(os.path.join(ROOT, 'maps', '*.graphml')) + glob.glob(os.path.join(ROOT, 'maps', '*.xml')) if a_map(f)), data)
     for src in sources:
         mid, ext = os.path.splitext(os.path.basename(src))
         if deleted_of(mid) == 'forever':   # its files not yet gone (Delete forever's commit after the file's mark): left out
@@ -1151,10 +1187,13 @@ def main():
             write_entry(eid, e, text)
         print('%s: %s, %d clickable' % (mid, 'yEd' if ext == '.graphml' else 'CellDesigner', len(nodes)))
     # an SBGN-ML map of its own: drawn from its file, edited in place; an SBML model the same, its layout alone. Of two
-    # files of one id the later here wins (foo.sbml after foo.sbgn), as in the viewer's list (own.js rank)
+    # files of one id a drawing wins over a model (foo.sbgn, .xml or .graphml over foo.sbml), as in the viewer's list (own.js rank)
     for f in tests_only(sorted(glob.glob(os.path.join(ROOT, 'maps', '*.sbgn')) + glob.glob(os.path.join(ROOT, 'maps', '*.sbml'))), data):
         mid, ext = os.path.splitext(os.path.basename(f))
         if deleted_of(mid) == 'forever':
+            continue
+        if drawn_beside(f):
+            print('note: maps/%s left out: a drawing of its id is the map' % os.path.basename(f))
             continue
         db.current = mid
         meta, body = entry(mid)
@@ -1170,7 +1209,9 @@ def main():
         title = meta.get('title', mid)
         e = entry_of(title, group_of(mid, meta), int(meta.get('order', 0)), d, topic=meta.get('topic', title), written=meta.get('written', ''),
                      **({'deleted': dl} if (dl := deleted_of(mid, meta)) else {}), **({} if data else {'tag': 'public'}), **shown_ids(meta, data, mid))
-        write_entry(mid, sbml_entry(e) if ext == '.sbml' else e, body)
+        e = sbml_entry(e) if ext == '.sbml' else e
+        e['downloads'] += [x for x in extra(mid, meta) if x['label'] != 'Newt' or not any(y['label'] == 'Newt' for y in e['downloads'])]
+        write_entry(mid, e, body)
         print('%s: %s, %d clickable' % (mid, 'SBML' if ext == '.sbml' else 'SBGN-ML', len(nodes)))
     for f in sorted(glob.glob(os.path.join(ROOT, 'maps', 'sbgn-ml', '*.sbgn'))) if data else []:   # an edited copy whose GraphML map went
         if os.path.basename(f)[:-5] not in sids:
@@ -1187,7 +1228,7 @@ def main():
     if not (config_is('map_ids', 'no') or config_is('map_ids', 'false')):   # IDs on unless map_ids: no; every map shown has an ID: one without is said by count (the run's log is public); before the published maps, whose IDs are in their pages
         bare = [f for f in glob.glob(os.path.join(ROOT, '_maps', '*.md')) if '\nmap_id: ' not in open(f, encoding='utf-8').read().split('\n---\n')[0]]
         if bare:
-            print('warning: %d map(s) shown with no ID; tools/map-ids/give.py in the working repository gives them one' % len(bare))
+            print('warning: %d map(s) shown with no ID; python3 .github/map-ids/give.py . gives them one, as the Map IDs Action, .github/workflows/ids.yml, does on each push' % len(bare))
     published(search, taken)
     if not data:
         published(search, taken, PUBLIC)

@@ -511,8 +511,8 @@
       });
       Object.assign(data, keptLinks(bags));
       // every property SBGN-ML has no element for, as this writer kept it in the glyph's extension (mapconv/sbgnml.py,
-      // properties): a statement, its evidence tier, a compartment named in words. Unread until 2026-12-26, so an
-      // SBGN-ML map opened in the editor lost them and no panel showed an evidence tier on an SBGN-ML map.
+      // properties): a statement, its evidence tier, a compartment named in words; read back so an SBGN-ML map
+      // opened in the editor keeps them and its panels show the evidence tier.
       own.forEach(function (c) {
         if (c.localName !== 'extension') return;
         kids(c).forEach(function (ps) {
