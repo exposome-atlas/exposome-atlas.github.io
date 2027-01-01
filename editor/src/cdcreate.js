@@ -5,8 +5,10 @@ import { cdHo, cdJs, cdMk, cdNow, cdPicKeep, cdPicUrl, cdRebuild, nodePlaces } f
 import { glyphMid, nodeCentre } from './geometry.js';
 import NT from '../../renderers/converter/notation.js';   // the notation's kinds and rules table, as on the SBGN maps (create.js ruleSays)
 import { annotateItem } from './annotate.js';
-import { foldName, limitOn, picChoose, picDims, picFitBox, propFmt, sitesRow, sitesKept, sitesKeep, annItem, field, pmap, ARCS, PAL_KEY, SS, SV, UI, colsPick, confettiFill, confettiHues, confettiLine, confettiOne, confettiPick, confettiSquares, hex, iconKeep, iconSpread, innermost, joinPack, keepLook, keepMapChoice, link, linkEnd, looksKept, mapCols, nameAt, origAll, pNow, pal, palBlocks, palDid, palDrop, palId, palShow, palSigns, palSignsEl, palStore, palStyle, palTake, placedAt, propRows, styleRow, svAt, svDelete, svIcons, textsOf, tool, typeIn } from './create.js';
+import { isScheme, schemeRole, foldName, limitOn, picChoose, picDims, picFitBox, propFmt, sitesRow, sitesKept, sitesKeep, annItem, field, pmap, ARCS, PAL_KEY, SS, SV, UI, colsPick, confettiFill, confettiHues, confettiLine, confettiOne, confettiPick, confettiSquares, hex, iconKeep, iconSpread, innermost, joinPack, packRound, keepLook, keepMapChoice, link, linkEnd, looksKept, mapCols, nameAt, origAll, pNow, pal, palBlocks, palDid, palDrop, palId, palShow, palSigns, palSignsEl, palStore, palStyle, palTake, placedAt, propRows, styleRow, svAt, svDelete, svIcons, textsOf, tool, typeIn } from './create.js';
 
+// a failure handled here noted where tests read it (self.__failures; release/empty-handlers.js)
+function failed(where, e) { var l = self.__failures || (self.__failures = []); if (l.length < 500) l.push({ where: where, at: Date.now(), what: String(e && e.message ? (e.name || 'Error') + ': ' + e.message : e).slice(0, 300) }); }
     // ---------- the CellDesigner palette (editor/src/cdcreate.js) ----------
     // The CellDesigner palette, writing the CellDesigner file directly: on a CellDesigner map at the full level (every map but an SBML map and a page whose include says edit="layout"), the Edit
     // window's palette offers CellDesigner's own set, SBGN-suited only: species, logic gates, reactions,
@@ -80,8 +82,17 @@ import { foldName, limitOn, picChoose, picDims, picFitBox, propFmt, sitesRow, si
     CD_GATES.forEach(function (q) { CD_NAME['G_' + q[0]] = q[1]; });
     cdK = function (q) { return ['cd:' + q[0], q[1], q[2]]; };
     }   // the tool kinds, apart from the SBGN palette's
+    // the palette's order is the SBGN-ML PD palette's: each species kind in its SBGN counterpart's place (protein as
+    // macromolecule, simple molecule as simple chemical, gene, RNA as mRNA, unknown as unspecified entity, complex,
+    // degraded as source and sink, phenotype, the compartments), a kind of CellDesigner's own right after its nearest kin
+    // (antisense RNA after RNA, the oval compartment after the square one); the modifiers as SBGN's modulations
+    // (catalysis, stimulation, inhibition, necessary stimulation as trigger, modulation). Only the palette: Change
+    // identity keeps CD_SP's order. A kind missing from an order is kept, last
+    function cdOrder(list, order) { return order.map(function (k) { return list.filter(function (q) { return q[0] === k; })[0]; }).concat(list.filter(function (q) { return order.indexOf(q[0]) < 0; })); }
     function palCd() {   // the set: nodes, the gates, the lines last (as the SBGN palette); three blocks in the one list: species, gates, lines
-      return [['Species', CD_SP.map(cdK)], ['Logic gates', CD_GATES.map(function (q) { return ['cd:G_' + q[0], q[1], q[2]]; }), true], ['Reactions', CD_RX.concat(CD_ADD).map(cdK), true], ['Modifiers', CD_MOD.map(cdK)]];
+      var SP = ['PROTEIN', 'SIMPLE_MOLECULE', 'GENE', 'RNA', 'ANTISENSE_RNA', 'UNKNOWN', 'COMPLEX', 'DEGRADED', 'PHENOTYPE', 'COMPARTMENT', 'OVAL'];
+      var MOD = ['CATALYSIS', 'PHYSICAL_STIMULATION', 'INHIBITION', 'TRIGGER', 'MODULATION'];
+      return [['Species', cdOrder(CD_SP, SP).map(cdK)], ['Logic gates', CD_GATES.map(function (q) { return ['cd:G_' + q[0], q[1], q[2]]; }), true], ['Reactions', CD_RX.concat(CD_ADD).map(cdK), true], ['Modifiers', cdOrder(CD_MOD, MOD).map(cdK)]];
     }
     var CD_GATE;
     function __run3() {   // run at start, in order (__start)
@@ -135,7 +146,7 @@ import { foldName, limitOn, picChoose, picDims, picFitBox, propFmt, sitesRow, si
       palDid([PAL_KEY], function () {
         var all = palStore(), id = palId();
         shared.cdStrictMemo = [id, e.target.checked];
-        if (id) { all[id] = Object.assign({}, all[id], { lang: 'pd', look: 'rn', strict: e.target.checked }); try { localStorage.setItem(PAL_KEY, JSON.stringify(all)); } catch (er) {} }
+        if (id) { all[id] = Object.assign({}, all[id], { lang: 'pd', look: 'rn', strict: e.target.checked }); try { localStorage.setItem(PAL_KEY, JSON.stringify(all)); } catch (er) { failed("cdcreate.js __run6", er); } }
       });
       shared.palShown = null; palShow();
     });
@@ -148,7 +159,7 @@ import { foldName, limitOn, picChoose, picDims, picFitBox, propFmt, sitesRow, si
     function cdSitesOk() { return cdPal() && !!cdMk.sitesState; }
     function cdSitesSt() {
       var s = shared.cd.base;
-      if (!cdSitesMemo || cdSitesMemo[0] !== s) { var st = { drawn: false, hidden: false }; try { st = cdMk.sitesState(s); } catch (e) {} cdSitesMemo = [s, st]; }
+      if (!cdSitesMemo || cdSitesMemo[0] !== s) { var st = { drawn: false, hidden: false }; try { st = cdMk.sitesState(s); } catch (e) { failed("cdcreate.js cdSitesSt", e); } cdSitesMemo = [s, st]; }
       return cdSitesMemo[1];
     }
     function cdSitesOn() {
@@ -207,12 +218,12 @@ import { foldName, limitOn, picChoose, picDims, picFitBox, propFmt, sitesRow, si
     // CellDesigner has no unfilled species), or Confetti (a pastel of its own, create.js confettiFill)
     var CD_COLS, CD_COMP_DEFAULT;
     function __run7() {   // run at start, in order (__start)
-    CD_COLS = [['file', 'Original', 'The map\u2019s own colours, as they were before another choice; new species and compartments in the colour most of their class have on it, Default for a class it has none of'], ['cd', 'CellDesigner', 'The whole map and new species and compartments in the format\u2019s own colours'], ['default', 'Mist and sage', 'The whole map and new species and compartments in the viewer\u2019s starting colours: a pale blue for proteins, a pale green for small molecules'], ['none', 'No colours', 'The whole map and new species and compartments white'], ['custom', 'Custom default', 'The whole map and new species in the colours kept by Set as default; a class with none as it is'], ['confetti', 'Confetti', 'Every species of the map, and every new one, a pastel of its own; compartments as they are']];
+    CD_COLS = [['file', 'Original', 'The map\u2019s own colours, as they were before another choice; new species and compartments in the colour most of their class have on it, Default for a class it has none of'], ['default', 'Mist and sage', 'The whole map and new species and compartments in the viewer\u2019s starting colours: a pale blue for proteins, a pale green for small molecules'], ['linen', 'Sage and linen', 'The whole map and new species and compartments in sage green proteins, linen small molecules'], ['none', 'No colours', 'The whole map and new species and compartments white'], ['custom', 'Custom default', 'The whole map and new species in the colours kept by Set as default; a class with none as it is'], ['confetti', 'Confetti', 'Every species of the map, and every new one, a pastel of its own; compartments as they are']];
     // the Default compartment's paint, the official maps': cdrender draws a compartment's band at a quarter of its colour,
     // so this shows as the Default scheme's compartment (#F7F6F3, sbgn_edit FILL; tests/cd-colours-default.js checks the two agree)
     CD_COMP_DEFAULT = 'ffdfdbce';
     }
-    function cdCols() { return mapCols(['file', 'none', 'cd', 'default', 'confetti', 'custom'], cdIs); }
+    function cdCols() { return mapCols(['file', 'none', 'default', 'linen', 'confetti', 'custom'], cdIs); }
     function cdIs(mode) {   // the map's species coloured as the choice colours them (cdFills), or each a confetti pastel, or as kept for Original; null: no species to read or nothing kept (cd_make.classColours, one pass kept per text)
       var t = shared.cd && shared.cd.now;
       if (!t || !cdMk) return false;
@@ -235,6 +246,9 @@ import { foldName, limitOn, picChoose, picDims, picFitBox, propFmt, sitesRow, si
     function __run8() {   // run at start, in order (__start)
     CD_UNKNOWN = 'ffdddddd';
     }   // a light grey for Unknown under Default and No colours (CellDesigner's own is cccccc)
+    // the paint whose band cdrender draws at a quarter as the colour shown (#rrggbb): each channel 255 - 4 x (255 - shown),
+    // as CD_COMP_DEFAULT is Mist and sage's #F7F6F3
+    function cdQuarter(x) { return 'ff' + [1, 3, 5].map(function (i) { var v = Math.max(0, 255 - 4 * (255 - parseInt(x.substr(i, 2), 16))); return (v < 16 ? '0' : '') + v.toString(16); }).join(''); }
     function cdColour(t, cls) { return cdColourIn(cdCols(), t, cls); }   // eight hex digits for cd_make, or null for CellDesigner's own
     function cdColourIn(m, t, cls) {
       var comp = cdComp(cls);
@@ -243,9 +257,12 @@ import { foldName, limitOn, picChoose, picDims, picFitBox, propFmt, sitesRow, si
       if (m === 'custom') { var k = !comp && cdKept()[cls]; if (k && k.fill) return 'ff' + k.fill.slice(1).toLowerCase(); m = 'file'; }   // a class with none kept: From map
       if (m === 'file') { var f = t ? (comp ? cdMk.compartmentColour(t) : cdMk.classColour(t, cls)) : null; if (f) return f; m = 'default'; }   // none of that class on the map (or no file yet): Default
       if (m === 'cd') return comp ? cdMk.COMP.colour : null;
-      if (comp) return CD_COMP_DEFAULT;
+      var sc = isScheme(m) ? m : 'default';   // Mist and sage or a scheme of its kind (create.js SCHEME_MORE)
+      if (comp) return schemeRole(sc, 'compartment') ? cdQuarter(schemeRole(sc, 'compartment')) : CD_COMP_DEFAULT;
       if (cls === 'UNKNOWN') return CD_UNKNOWN;   // Default (also a map with none of its own): no outline, so not white
-      var c = V.schemeFill && window.cdrender ? V.schemeFill('default', window.cdrender.ROLE[cls] || 'white') : null;
+      var role = window.cdrender ? window.cdrender.ROLE[cls] || 'white' : null, own = role && schemeRole(sc, role);
+      if (own) return 'ff' + own.slice(1).toLowerCase();
+      var c = V.schemeFill && role ? V.schemeFill('default', role) : null;
       return c ? 'ff' + c.toLowerCase() : null;
     }
     // the squares of a choice in its list (the field shows its name only: bright colours there would draw the eye from the
@@ -631,7 +648,7 @@ import { foldName, limitOn, picChoose, picDims, picFitBox, propFmt, sitesRow, si
         }
         return null;   // a gate's one line out is made with it; CellDesigner checks no reversible reaction
       } });
-      if (no && st && !NT.allowed(cls, ks, kt, { sets: ['pd'].concat(cdStrict() ? [] : ['reduced']), held: !!held, check: function () { return null; } })) no = no.replace(/\.$/, '') + ' (Strict SBGN is set in Settings, Preferred environment).';   // refused by the limit alone: say so
+      if (no && st && !NT.allowed(cls, ks, kt, { sets: ['pd'].concat(cdStrict() ? [] : ['reduced']), held: !!held, check: function () { return null; } })) no = no.replace(/\.$/, '') + ' (Strict SBGN is set in Settings, Environment).';   // refused by the limit alone: say so
       return no;
     }
     // what a CellDesigner map holds beyond Strict SBGN, for create.js mapBreaks through the format's object (line.breaks):
@@ -885,7 +902,7 @@ import { foldName, limitOn, picChoose, picDims, picFitBox, propFmt, sitesRow, si
         if (A.cls === 'COMPLEX') { out = out.concat([annotateItem(PF_CD, [id], warn)], cdPicItems(i)); return out; }
         out.push(['Change identity', subItem(function (r, done) { return cdIdentity(id, r, done); })], annotateItem(PF_CD, [id], warn));
         // after it, the species' homodimer, as Properties' Multimer (2 when made, 1 back)
-        if (A.cls !== 'DEGRADED') out.push([A.homodimer > 1 ? 'Make monomer' : 'Make multimer', function () { cdApply(function (t) { return A.homodimer > 1 ? cdMk.homodimer(t, id, 1) : cdTopClear(cdMk.homodimer(t, id, 2), id, true); }, [id]); }]);
+        if (A.cls !== 'DEGRADED') out.push([A.homodimer > 1 ? 'Make monomer' : 'Make multimer', function () { if (cdApply(function (t) { return A.homodimer > 1 ? cdMk.homodimer(t, id, 1) : cdTopClear(cdMk.homodimer(t, id, 2), id, true); }, [id])) packRound([id]); }]);   // a member's complex packed round it
         out = out.concat(cdPicItems(i));   // its picture's, last
         out.late = true;   // rarely used: after the common items, above Delete
         return out;
@@ -954,6 +971,8 @@ import { foldName, limitOn, picChoose, picDims, picFitBox, propFmt, sitesRow, si
       })]] : [];
       var all = cdRxAll(), rids = all && all.some(function (q) { return q.rid === rid; }) ? all.map(function (q) { return q.rid; }) : null;   // a reaction among several selected: all of them, one step
       out.push([ab.reversible ? 'Make irreversible' : 'Make reversible', function () { if (rids) PF_CD.rx.setAll(rids, !ab.reversible); else cdReversible(rid, !ab.reversible); }]);
+      var an = annotateItem(PF_CD, rx, warn);   // its Rhea reaction (annotate.js planProcs), the selected reactions' when several
+      if (an) out.push(an);
       out.late = true;   // rarely used: after the common items, above Delete
       return out;
     }
@@ -1432,11 +1451,11 @@ import { foldName, limitOn, picChoose, picDims, picFitBox, propFmt, sitesRow, si
       box.className = 'm2-cx m2-cdsv'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', res ? 'Residue' : ui ? 'Unit of information' : 'Structural state');
       box.innerHTML = ui
         ? '<label><span>Prefix</span><select></select></label><label class="m2-cdsv-list"><span>Label</span><select></select></label>'
-          + '<label class="m2-cdsv-text"><span>Label</span><input type="text" spellcheck="false"></label><button type="button">Remove</button>'
+          + '<label class="m2-cdsv-text"><span>Label</span><input type="text" spellcheck="false"></label><button type="button" class="m2-ui-text m2-ui-silent">Remove</button>'
         : res
         ? '<label><span>Site</span><input type="text" spellcheck="false"></label><label><span>Modification</span><select></select></label>'
         : '<label><span>State</span><select><option value="open">Open</option><option value="closed">Closed</option><option value="">Text</option></select></label>'
-          + '<label class="m2-cdsv-text"><span>Text</span><input type="text" spellcheck="false"></label><button type="button">Remove</button>';
+          + '<label class="m2-cdsv-text"><span>Text</span><input type="text" spellcheck="false"></label><button type="button" class="m2-ui-text m2-ui-silent">Remove</button>';
       var inp = box.querySelector('input'), sel = box.querySelector('select'), row = box.querySelector('.m2-cdsv-text');
       var lrow = box.querySelector('.m2-cdsv-list'), lab = lrow && lrow.querySelector('select');
       var fixed = function () { return !!cdMk.INFO[sel.value]; };   // a unit's prefix with a list of labels (pc, mt, ct)
@@ -1704,6 +1723,24 @@ import { foldName, limitOn, picChoose, picDims, picFitBox, propFmt, sitesRow, si
         return { key: r.key || r.link, db: db, val: v, q: r.q, own: r.q === 'bqbiol:isDescribedBy' && /^(pubmed|doi)$/.test(db), about: /^bqmodel:/.test(r.q) };
       }) };
     }
+    // a reaction's identifiers (Properties, Identifiers of a process): the links under bqbiol:is of its RDF (its Rhea
+    // reaction), read with its references; written under bqbiol:is, the reaction selected again
+    function cdRxIdsOf() {
+      var R = cdRefsOf();
+      if (!R) return null;
+      return { id: R.id, items: R.items.filter(function (x) { return x.q === 'bqbiol:is'; }).map(function (x) { return { key: x.key, db: x.db, val: x.val, own: !!x.db }; }), signal: cdRxSignal(R.id) };
+    }
+    // a protein, gene, RNA or complex among a reaction's reactants or products: a signalling step, which no Rhea reaction
+    // of the name tables can match (process.js matches chemicals), so Properties offers it no Rhea identifier
+    function cdRxSignal(rid) {
+      var t = shared.cd.now, R;
+      try { R = cdMk.about(t, rid); } catch (e) { return false; }
+      return R.br.concat(R.rl, R.bp, R.pl).some(function (a) { var A; try { A = cdMk.aliasInfo(t, a); } catch (e) { return false; } return !!(A && /^(PROTEIN|GENE|RNA|ANTISENSE_RNA|COMPLEX|RECEPTOR|ION_CHANNEL|TRUNCATED)$/.test(A.cls || '')); });
+    }
+    function cdRxIdsSet(rid, add, del) {
+      var keep = shared.selE.length === 1 && !shared.selN.length && /\|[mrp]\d+$/.test(edges2[shared.selE[0]].id) ? edges2[shared.selE[0]].id : rid;
+      return cdApply(function (t) { return cdMk.setRxIds(t, rid, add, del); }, [], [keep]);
+    }
     function cdRefsSet(rid, add, del) {   // keys (db:id); cd_make writes and finds each link in the file's own encoding
       var keep = shared.selE.length === 1 && !shared.selN.length && /\|[mrp]\d+$/.test(edges2[shared.selE[0]].id) ? edges2[shared.selE[0]].id : rid;
       return cdApply(function (t) { return cdMk.setRefs(t, rid, add, del); }, [], [keep]);
@@ -1750,17 +1787,28 @@ import { foldName, limitOn, picChoose, picDims, picFitBox, propFmt, sitesRow, si
         var R; try { R = cdMk.about(t, m[1]); } catch (e) { continue; }
         var cats = [];
         R.mods.forEach(function (ty, i) { if (/CATALYSIS|MODULATION|TRIGGER/.test(ty || '')) String(R.modAliases[i] || '').split(',').forEach(function (a) { if (a) cats.push(a); }); });
-        out.push({ ins: R.br.concat(R.rl), outs: R.bp.concat(R.pl), cats: cats });
+        var enz = [], keys = [];   // the catalysts (catalysis, unknown catalysis, a gate's inputs where it catalyses), for its Rhea reaction (process.js)
+        R.mods.forEach(function (ty, i) { var g = R.gates && R.gates[i]; if (/^(UNKNOWN_)?CATALYSIS$/.test(ty || '') || (g && /CATALYSIS/.test(g.out || ''))) String(R.modAliases[i] || '').split(',').forEach(function (a) { if (a && enz.indexOf(a) < 0) enz.push(a); }); });
+        try { keys = cdMk.refs(t, m[1]).map(function (r) { return r.key; }).filter(Boolean); } catch (e) { failed("cdcreate.js cdAnnProcs", e); }
+        out.push({ id: m[1], nodes: [m[1] + '|proc'], keys: keys, ins: R.br.concat(R.rl), outs: R.bp.concat(R.pl), cats: cats, enz: enz });
       }
       return out;
     }
-    function cdAnnWrite(list) {   // one step: bqbiol:is (or a family's hasVersion), isEncodedBy, hasProperty, the notes line
+    function cdAnnWrite(list) {   // one step: del taken out ({ q, key }, Find replacing an identity), bqbiol:is (or a family's hasVersion), version under hasVersion, isEncodedBy, hasProperty, the notes line when there is one
       return cdApply(function (t) {
         list.forEach(function (w) {
+          if (w.proc) { t = cdMk.setRxIds(t, w.id, w.is, (w.del || []).map(function (x) { return x.key; })); return; }   // a reaction's identifiers (Rhea), under bqbiol:is in its RDF
+          var dq = function (q) { return (w.del || []).filter(function (x) { return x.q === q; }).map(function (x) { return x.key; }); };
+          var d1 = dq('bqbiol:is').concat(dq('bqbiol:hasVersion'));
+          if (d1.length) t = cdMk.setIds(t, w.id, [], d1);
+          ['bqbiol:isEncodedBy', 'bqbiol:hasProperty'].forEach(function (q) { var d = dq(q); if (d.length) t = cdMk.setQual(t, w.id, q, [], d); });
           if (w.is.length) t = cdMk.setIds(t, w.id, w.is, []);
+          if (w.version && w.version.length) t = cdMk.setQual(t, w.id, 'bqbiol:hasVersion', w.version);
           if (w.encodedBy.length) t = cdMk.setQual(t, w.id, 'bqbiol:isEncodedBy', w.encodedBy);
           if (w.property.length) t = cdMk.setQual(t, w.id, 'bqbiol:hasProperty', w.property);
-          t = cdMk.noteLine(t, w.id, 'Annotated automatically:', w.note);
+          if (w.note) t = cdMk.noteLine(t, w.id, 'Annotated automatically:', w.note);
+          else if (w.noteDrop) t = cdMk.noteLineDrop(t, w.id, 'Annotated automatically:');   // a pick by hand: Annotate's line no longer says what it holds
+          if (w.online) t = cdMk.noteLine(t, w.id, 'Searched online:', w.online);   // Find's Search online: where the pick came from
         });
         return t;
       }, shared.selN.map(function (k) { return nodes2[k].id; }), [], 'annotated');
@@ -1770,7 +1818,7 @@ import { foldName, limitOn, picChoose, picDims, picFitBox, propFmt, sitesRow, si
     function __run33() {   // run at start, in order (__start)
     PF_CD = { sizable: cdProp, size: cdSetSize, def: cdDef, pic: { ids: function () { return cdPicIds(); }, set: function (ids, f) { return cdPicSet(ids, f); } },   // the Image row's buttons (create.js picChoose)
       clip: { fmt: 'cd', name: 'CellDesigner', out: cdClipOut, put: cdClipIn, why: function () { return null; }, copies: cdClipCopies, cuts: cdClipCuts, del: function (sel) { return cdDelete(sel, shared.selP.length ? [] : shared.selE, cdGrpNow().slice()); }, own: cdFtClip, ownDel: cdFtDelete },   // copy and paste (create.js, notes/copy-paste.md)
-      refs: { of: cdRefsOf, set: cdRefsSet }, ids: { of: cdIdsOf, set: cdIdsSet, items: cdAnnItems, procs: cdAnnProcs, writeAll: cdAnnWrite },
+      refs: { of: cdRefsOf, set: cdRefsSet }, rxIds: { of: cdRxIdsOf, set: cdRxIdsSet }, ids: { of: cdIdsOf, set: cdIdsSet, items: cdAnnItems, procs: cdAnnProcs, writeAll: cdAnnWrite },
       rx: { of: cdRxOf, set: cdReversible,   // a reaction's Reversible (propRx, create.js)
         all: cdRxAll, setAll: function (rids, on) { return cdApply(function (t) { rids.forEach(function (rid) { t = cdMk.reversible(t, rid, on); }); return t; }, [], rids); },   // several reactions at once, one step
         counts: cdParts,   // its reactants' and products' numbers by name (rxCounts)
@@ -1810,9 +1858,9 @@ import { foldName, limitOn, picChoose, picDims, picFitBox, propFmt, sitesRow, si
           var mc = parseFloat(v);
           if (!isFinite(mc)) return false;
           mc = Math.min(Math.max(Math.round(mc), 1), 99);
-          return all(function (t, id) { var was = cdMk.aliasInfo(t, id).homodimer || 1; if (mc === was) return t; t = cdMk.homodimer(t, id, mc); return was === 1 ? cdTopClear(t, id, true) : t; });
+          return all(function (t, id) { var was = cdMk.aliasInfo(t, id).homodimer || 1; if (mc === was) return t; t = cdMk.homodimer(t, id, mc); return was === 1 ? cdTopClear(t, id, true) : t; }) && (packRound(ids), true);   // a member's complex packed round it
         }
-        if (k === 'multimer') return all(function (t, id) { return !v ? cdMk.homodimer(t, id, 1) : cdMk.aliasInfo(t, id).homodimer > 1 ? t : cdTopClear(cdMk.homodimer(t, id, 2), id, true); });   // a count above 2 kept; the top made free for N:2
+        if (k === 'multimer') return all(function (t, id) { return !v ? cdMk.homodimer(t, id, 1) : cdMk.aliasInfo(t, id).homodimer > 1 ? t : cdTopClear(cdMk.homodimer(t, id, 2), id, true); }) && (packRound(ids), true);   // a count above 2 kept; the top made free for N:2
         if (k === 'width') { var x = parseFloat(v); return isFinite(x) && all(function (t, id) { return cdMk.restyle(t, id, { width: Math.min(Math.max(x, 0.25), 20) }); }); }   // outside 0.25 to 20: the nearest, silently
         if (k === 'font') { var z = parseFloat(v); return isFinite(z) && all(function (t, id) { return cdMk.restyle(t, id, { font: Math.min(Math.max(Math.round(z), 1), 200) }); }); }   // whole numbers (CellDesigner's), 1 to 200: the nearest, silently
         if (k === 'fill') { var c = hex(v); return !!c && all(function (t, id) { return cdMk.restyle(t, id, { fill: c }); }); }
@@ -2056,7 +2104,7 @@ import { foldName, limitOn, picChoose, picDims, picFitBox, propFmt, sitesRow, si
       var pic = Array.prototype.filter.call(document.querySelectorAll('#m2-img image[pointer-events="none"], #m2-img use[pointer-events="none"]'), function (q) {
         return ['x', 'y', 'width', 'height'].every(function (k, j) { return Math.abs(+q.getAttribute(k) - b0[j]) < 0.01; });
       })[0];
-      try { el.setPointerCapture(e.pointerId); } catch (er) {}
+      try { el.setPointerCapture(e.pointerId); } catch (er) { failed("cdcreate.js cdBgDown", er); }
       var move = function (ev) {
         var Q = at(ev), dx = Q[0] - P[0], dy = Q[1] - P[1], nb = b0.slice();
         if (!onHandle) { nb[0] += dx; nb[1] += dy; }
@@ -2108,7 +2156,7 @@ import { foldName, limitOn, picChoose, picDims, picFitBox, propFmt, sitesRow, si
       };
       bs.forEach(function (g, j) {
         var ref = { name: g.name, box: g.box.slice() }, src = cdPicUrl(g.name), nm = g.name.replace(/^glyphs\//, '');
-        var r = row(j ? '' : 'Background', '<img alt=""' + (src ? '' : ' hidden') + '><span class="m2-ed-ppicname"></span><button type="button" class="m2-ed-ppicoff">Remove</button>');
+        var r = row(j ? '' : 'Background', '<img alt=""' + (src ? '' : ' hidden') + '><span class="m2-ed-ppicname"></span><button type="button" class="m2-ui-text m2-ui-silent m2-ed-ppicoff">Remove</button>');
         r.dataset.k = 'bg' + g.n; r.title = 'A background image under the whole map. Click to select it.';
         if (src) r.querySelector('img').setAttribute('src', src);
         var ns = r.querySelector('.m2-ed-ppicname'); ns.textContent = nm; ns.title = g.name;
@@ -2116,7 +2164,7 @@ import { foldName, limitOn, picChoose, picDims, picFitBox, propFmt, sitesRow, si
         r.addEventListener('click', function (e) { if (!e.target.closest('button')) cdBgSelect(ref); });
         r.querySelector('button').addEventListener('click', function (e) { e.currentTarget.blur(); if (cdBgIs(ref)) cdBg = null; cdBgDo(ref, cdMk.backgroundRemove); });
       });
-      var a = row(bs.length ? '' : 'Background', '<button type="button" class="m2-ed-pbgadd">Upload</button>');
+      var a = row(bs.length ? '' : 'Background', '<button type="button" class="m2-ui-text m2-ui-silent m2-ed-pbgadd">Upload</button>');
       a.dataset.k = 'bgadd'; a.title = 'A PNG or SVG under the whole map';
       a.querySelector('button').addEventListener('click', function (e) { e.currentTarget.blur(); picChoose(cdBgAdd); });
     }
@@ -2363,7 +2411,7 @@ import { foldName, limitOn, picChoose, picDims, picFitBox, propFmt, sitesRow, si
       var b0 = cdFt.box.slice(), r0 = cdFt.ref, el = V.view, hx = hd ? hd[0] : -1, hy = hd ? hd[1] : -1;
       var g = document.querySelector('#m2-img g[data-ft="' + r0.n + '"]');
       cdFt.drag = true;
-      try { el.setPointerCapture(e.pointerId); } catch (er) {}
+      try { el.setPointerCapture(e.pointerId); } catch (er) { failed("cdcreate.js cdFtDown", er); }
       var move = function (ev) {
         var Q = at(ev), dx = Q[0] - P[0], dy = Q[1] - P[1], nb = b0.slice();
         if (!hd) { nb[0] += dx; nb[1] += dy; if (g) g.setAttribute('transform', 'translate(' + dx + ' ' + dy + ')'); }
@@ -2390,7 +2438,7 @@ import { foldName, limitOn, picChoose, picDims, picFitBox, propFmt, sitesRow, si
     function cdGrpDrag(e, P, ref) {
       e.preventDefault(); e.stopImmediatePropagation();
       var el = V.view, x0c = e.clientX, y0c = e.clientY, d = [0, 0];
-      try { el.setPointerCapture(e.pointerId); } catch (er) {}
+      try { el.setPointerCapture(e.pointerId); } catch (er) { failed("cdcreate.js cdGrpDrag", er); }
       cdGrpDragD = d;
       var move = function (ev) { if (cdGrpDragD !== d) return; var Q = at(ev); d[0] = Q[0] - P[0]; d[1] = Q[1] - P[1]; paint(); };
       var esc = function (ev) { if (ev.key !== 'Escape' || cdGrpDragD !== d) return; ev.preventDefault(); ev.stopImmediatePropagation(); cdGrpDragD = null; paint(); };
@@ -2510,7 +2558,7 @@ import { foldName, limitOn, picChoose, picDims, picFitBox, propFmt, sitesRow, si
       if (!G0) return;
       var gi = G0.gi, u = G0.u, L = G0.L, A = G0.A, b0 = G0.b0, c0 = G0.c0, c = c0, ks = G0.ks;
       e.preventDefault(); e.stopImmediatePropagation();
-      var el = V.view; try { el.setPointerCapture(e.pointerId); } catch (er) {}
+      var el = V.view; try { el.setPointerCapture(e.pointerId); } catch (er) { failed("cdcreate.js cdSlideDown", er); }
       var move = function (ev) {
         var Q = at(ev), s = (Q[0] - A[0]) * u[0] + (Q[1] - A[1]) * u[1];
         s = Math.max(SLIDE_END, Math.min(L - SLIDE_END, s));

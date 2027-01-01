@@ -4,6 +4,8 @@ import { sbJs } from './engines.js';
 import { link, noteSays, tool } from './create.js';
 import { livePose, poseNodes, unshift } from './live.js';
 
+// a failure handled here noted where tests read it (self.__failures; release/empty-handlers.js)
+function failed(where, e) { var l = self.__failures || (self.__failures = []); if (l.length < 500) l.push({ where: where, at: Date.now(), what: String(e && e.message ? (e.name || 'Error') + ': ' + e.message : e).slice(0, 300) }); }
     // ---------- circles (book/make-a-circle-2.html; notes/make-a-circle/design.md) ----------
     // A circle is a centre, a radius and its members (node ids). On an SBGN-ML map it is kept in the file, in the map's
     // drawing extension (the format's circles: sbgn_edit circlesOf, setCircles; book/make-a-circle-3.html, rule 2), on a
@@ -336,7 +338,7 @@ import { livePose, poseNodes, unshift } from './live.js';
       }
       ix = idx(); ms = c.m.map(function (id) { return ix[id]; }).filter(function (i) { return i != null; });
       var list2 = [], ids = lines(ms, C, c);
-      var sh = sharedIn(c);
+      sh = sharedIn(c);
       ms.forEach(function (i, j) { if (isProc(i) && !sh[nodes2[i].id]) list2 = list2.concat(procEnds(i, A[j], C, ids)); });   // a shared process's ends are its main's: the second circle passes through them
       list2 = list2.concat(molEnds(ms, C, ids));
       if (list2.length) { setText(endsText(list2)); parse(); }
@@ -1584,8 +1586,7 @@ import { livePose, poseNodes, unshift } from './live.js';
     // bands overlap, the circle worked on is drawn whole and the others only outside its band (frontOf).
     var REACH;   // set in __run1: how far the rings go on each side, in map units
     function stepOf(c) { return c && c.step > 0 ? Math.max(1, c.step) : gridSet.step; }   // the circle's own Ring step, else Grid size (was twice it, book/circle-grid-finer.html)
-    var angDef;   // Settings' Angle step (atlas-app.html, key atlas-circle-angle: 1 to 90 degrees, 5 until changed), read again on its event
-    function angStep() { if (angDef == null) { var v; try { v = +localStorage.getItem('atlas-circle-angle'); } catch (e) {} angDef = v >= 1 && v <= 90 ? Math.round(v) : 5; } return angDef; }
+    function angStep() { return 5; }   // the spokes every 5 degrees from the top, set by no one: the circle grid's density follows Grid size (notes/circle-grid-guides.md, The angle grid)
     function spokeA(a) { var s = angStep() * Math.PI / 180; return -Math.PI / 2 + Math.round(wrapUp(a + Math.PI / 2) / s) * s; }   // the spoke nearest angle a: 0 at the top of the circle, every Angle step clockwise
     function spokeGap(c) { return stepOf(c) * Math.SQRT1_2; }   // the spokes never closer than this along a ring, nor more than twice it apart: cells near square, 0.7 to 1.4 ring steps wide
     function spokeSteps(c, g) {   // the spokes' spacings, finest first: halves of the Angle step while they stay g apart on circle c's outermost ring, the Angle step, then 10 and 30 degrees toward the centre
@@ -1616,7 +1617,7 @@ import { livePose, poseNodes, unshift } from './live.js';
     function ringsOfC(c) { var s = stepOf(c), n = ringsN(s), o = []; for (var k = -Math.floor(c.r / s); k <= n; k++) if (k && c.r + k * s >= s) o.push([c.r + k * s, k]); return o; }   // out to REACH, and inside all the way in
     function ringPaint(cx, scr, z) {   // in the square grid's own greys, which is not drawn within the band (look B of book/circle-grid-looks.html); the rail a step stronger, behind the drawing
       if (!active() || !ringsOn()) return;
-      var dk = /^(cast-iron|dark-flat)$/.test(document.documentElement.getAttribute('data-theme')), rgb = dk ? '255,255,255' : '0,0,0', A = dk ? [0.09, 0.16, 0.26, 0.36] : [0.07, 0.13, 0.22, 0.32];   // the grid's finer and stronger lines, the rail, the dragged node's ring
+      var dk = document.documentElement.getAttribute('data-theme') === 'dark-flat', rgb = dk ? '255,255,255' : '0,0,0', A = dk ? [0.09, 0.16, 0.26, 0.36] : [0.07, 0.13, 0.22, 0.32];   // the grid's finer and stronger lines, the rail, the dragged node's ring
       var L = list(), nd = nDrag && nDrag.n != null && !nDrag.ringFree && mv && mv.n && mv.n.size === 1 && gridSet.snap && snapAt < 0 ? nDrag : null, kd = nd ? ringOwner(nd.n, L) : -1;   // a node that follows a circle's rings, being dragged (not with Shift, Alt or Ctrl, nor coming onto a circle)
       if (!L.length) return;   // no circle: nothing to draw (frontOf answers 0 for an empty list)
       var sq = squareDrag(L), fa = sq ? 0.35 : 1;   // a node that follows the square grid being dragged: the square grid over the bands, the rings faded
@@ -2383,7 +2384,7 @@ import { livePose, poseNodes, unshift } from './live.js';
         e.preventDefault(); e.stopImmediatePropagation();
         var el = V.view, k = sel, d0 = Math.hypot(P[0] - c.x, P[1] - c.y), ms = memberIdx(c), floor = floorOf(c), rs = null;
         drag = { k: k, C: circleOf(c), ghosts: null, hd: !!hd, Q: null, rd: {} };
-        try { el.setPointerCapture(e.pointerId); } catch (er) {}
+        try { el.setPointerCapture(e.pointerId); } catch (er) { failed("circles.js down", er); }
         var move = function (ev) {
           var Q = at(ev);
           drag.Q = Q;
@@ -2598,7 +2599,7 @@ import { livePose, poseNodes, unshift } from './live.js';
     ownSels.push(function () { return sel >= 0 && active(); });   // the map's own block hidden while a circle is selected (create.js palShow)
     ownMenus.push(ownAt); ownCursors.push(cursor);
     ownClips.push({ out: clipOwn, del: remove, put: pasteOwn, why: function () { return noteSays('ring').refuse ? 'Not pasted (this map takes no circle).' : null; } });
-    window.addEventListener('m2-circle-grid', function () { angDef = null; if (active()) { propsMark(list(), true); paint(); } });   // Settings' Angle step changed: the spokes and the marks again
+    window.addEventListener('m2-circle-grid', function () { if (active()) { propsMark(list(), true); paint(); } });   // Settings' Angle step changed: the spokes and the marks again
     window.addEventListener('pointerdown', down, true);
     window.addEventListener('pointerup', up, true);
     window.addEventListener('keydown', function (e) {   // Delete or Backspace removes the selected circle, Esc lets it go

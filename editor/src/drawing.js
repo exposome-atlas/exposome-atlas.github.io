@@ -3,6 +3,8 @@ import { G, GE, Y, boxOf, doc, docText, drag, edges2, gE, gN, gridBlock, lastFor
 import { bx, dropCopies, posePort, restBox, restPt, ringMid } from './live.js';
 import { sbJs } from './engines.js';
 
+// a failure handled here noted where tests read it (self.__failures; release/empty-handlers.js)
+function failed(where, e) { var l = self.__failures || (self.__failures = []); if (l.length < 500) l.push({ where: where, at: Date.now(), what: String(e && e.message ? (e.name || 'Error') + ': ' + e.message : e).slice(0, 300) }); }
     // ---------- the drawing of the editor's GraphML (editor/src/drawing.js) ----------
     // Shared by every map edited as GraphML (yEd GraphML and SBGN-ML maps; a CellDesigner map is drawn by cdrender, its
     // part's redraw): the GraphML drawn again by the viewer's yEd renderer in JavaScript (renderers/yrender/yrender.js),
@@ -80,6 +82,12 @@ import { sbJs } from './engines.js';
     function imagesAsk(svg) {
       var L = imgList(), f = L.length ? images() : null;
       if (f && svg && L.some(function (q) { return f(q.id) && svg.indexOf(q.box ? '<g data-bg="1"><image ' : q.unit ? '<image data-u="' + q.id + '"' : 'data-n="' + q.id + '"><image ') < 0; })) render();   // a state variable's or unit's marked by its key (yrender iconImg)
+    }
+    // whether a drawing made ahead (core.js drawMemo, drawn in the background with no images) has every image read now:
+    // else it is not taken, the map drawn with them (it was shown once as plain shapes, then drawn again with them)
+    function imagesIn(svg) {
+      var L = imgList(), f = L.length ? images() : null;
+      return !f || !svg || !L.some(function (q) { return f(q.id) && svg.indexOf(q.box ? '<g data-bg="1"><image ' : q.unit ? '<image data-u="' + q.id + '"' : 'data-n="' + q.id + '"><image ') < 0; });
     }
     function imgKey() { var L = imgList(), P = shared.pics; if (!L.length) return ''; images(); return '|' + L.map(function (q) { return q.id + '=' + q.href + (P && P.url(q.href) ? '' : '?'); }).join(' '); }
     function drawGraphml(t) {   // the document the editor read is drawn when it is still this text (no second reading)
@@ -191,7 +199,7 @@ import { sbJs } from './engines.js';
       return yLive;
     }
     function yAhead(t) {   // made while the browser is idle after a drawing, so the next drag starts at once (0.2 s on the largest map)
-      var go = function () { try { if (on && !mv && !shared.keyed && window.yrender && window.yrender.live && t === shared.text) ySession(t); } catch (x) {} };
+      var go = function () { try { if (on && !mv && !shared.keyed && window.yrender && window.yrender.live && t === shared.text) ySession(t); } catch (x) { failed("drawing.js go", x); } };
       if (window.requestIdleCallback) requestIdleCallback(go, { timeout: 2000 }); else setTimeout(go, 300);
     }
     function R2(as) {   // the circles with those the drag shows elsewhere (shared.ringAs: id -> [x, y, r]) put there; null when none is
@@ -279,4 +287,4 @@ import { sbJs } from './engines.js';
     }
 
     export function __start() { __run1(); __run2(); __run3(); __run4(); }   // the part's statements, in their order
-    export { imagesAsk, AF_KINDS, drawGraphml, liveY, noNegative, ringKey, rings, shiftedAhead, viewGraphml, yr };
+    export { imagesAsk, imagesIn, AF_KINDS, drawGraphml, liveY, noNegative, ringKey, rings, shiftedAhead, viewGraphml, yr };

@@ -1,10 +1,12 @@
 import { shared, V } from './state.js';
 import { at, boxOf, commit, edgeAt, edges2, f1, hit, holds, ownCursors, fmt, grown, map, nodes2, on, paint, parse, realizerOf, refit, render, roomy, setBoxes, setText, srcEd, warn } from './core.js';
 import { sbJs } from './engines.js';
-import { isSb, sbClasses, sbImages, sbImagesNow, sbKind, sbNow, sbO } from './sbgn.js';
-import { afUnitAt, countOff, multiOk, picChoose, picDims, picFitBox, svIcons, textsOf, tool, annItem, colsPick, confettiLine, confettiOne, confettiPick, confettiSquares, DEF_KEY, defOf, defsKept, EXTRA, field, freeId, hasMulti, hex, HUB_KINDS, idOwn, isMade, keepLook, keepMapChoice, keepSel, lookKey, mapCols, nameOf, origAll, palDrop, palId, propNode, propNodes, props, stdLetters, stdScale, styleRow, SV, svAddTo, svClash, svHold, svIconsOn, svIdx, svList, svOnly, svPt, svAt, svQ, svR, svSettle, svTwin, svVar, tagTurnT, termScaled, termsFix, UI } from './create.js';
+import { isSb, sbArcClasses, sbClasses, sbImages, sbImagesNow, sbKind, sbNow, sbO } from './sbgn.js';
+import { isScheme, sbFill, afUnitAt, countOff, multiOk, picChoose, picDims, picFitBox, svIcons, textsOf, tool, annItem, colsPick, confettiLine, confettiOne, confettiPick, confettiSquares, DEF_KEY, defOf, defsKept, EXTRA, field, freeId, hasMulti, hex, HUB_KINDS, idOwn, isMade, keepLook, keepMapChoice, keepSel, lookKey, mapCols, nameOf, origAll, palDrop, palId, propNode, propNodes, props, stdLetters, stdScale, styleRow, SV, svAddTo, svClash, svHold, svIconsOn, svIdx, svList, svOnly, svPt, svAt, svQ, svR, svSettle, svTwin, svVar, tagTurnT, termScaled, termsFix, UI, packRound } from './create.js';
 import { liveOff, sizeOff } from './live.js';
 
+// a failure handled here noted where tests read it (self.__failures; release/empty-handlers.js)
+function failed(where, e) { var l = self.__failures || (self.__failures = []); if (l.length < 500) l.push({ where: where, at: Date.now(), what: String(e && e.message ? (e.name || 'Error') + ': ' + e.message : e).slice(0, 300) }); }
     // ---------- the SBGN-ML palette's own part (editor/src/sbcreate.js) ----------
     // What the palette (create.js) asks of an SBGN-ML map, as it asks a CellDesigner map's of cdcreate.js: whether the
     // SBGN-ML palette is on, what the map is (PD, AF, hybrid, empty) and what its file starts as; Properties of an
@@ -23,7 +25,8 @@ import { liveOff, sizeOff } from './live.js';
     PF_SB = { sizable: sbSizable, size: sbSetSize, node: sbNode, set: sbSet, def: sbDef, ends: sbEnds, hub: function (i) { return !!hubGroup(i); },
       rx: { of: sbRxOf, set: function (pid, on) { return sbReversible(pid, on, true); }, withNode: true, all: sbRxAll, setAll: function (pids, on) { return sbReversibleAll(pids, on, true); } },
       refs: { of: sbRefsOf, set: sbRefsSet },   // a process's references (Properties, References)
-      ids: { of: sbIdsOf, set: sbIdsSet, items: sbAnnItems, procs: sbAnnProcs, writeAll: sbAnnWrite },   // an entity's or a compartment's identifiers (Properties, Identifiers)
+      rxIds: { of: sbRxIdsOf, set: sbRxIdsSet },   // a process's identifiers (Properties, Identifiers of a process: its Rhea reaction)
+      ids: { of: sbIdsOf, set: sbIdsSet, items: sbAnnItems, procs: sbAnnProcs, writeAll: sbAnnWrite, twins: true },   // twins: Find offers the other glyphs of the same name (a CellDesigner species is one for all its boxes)   // an entity's or a compartment's identifiers (Properties, Identifiers)
       line: { colour: sbLineColour, set: sbLineSet, width: function (k) { return sbJs.widthOf(sbEdgeEl(k)); }, setWidth: sbLineWidth, ports: true,   // a line's colour, width and its ports' rows (edgeShow, edgeSet)
         count: sbCount, setCount: function (k, v) { return sbLineTo(k, sbJs.recount(shared.text, edges2[k].id, v)); },   // a consumption's or production's cardinality
         many: sbLinesSet },   // several lines' colour, width or cardinality (linesSet)
@@ -188,7 +191,9 @@ import { liveOff, sizeOff } from './live.js';
       });
       if (t2 === shared.text) return false;
       var was = added.map(function (id) { return [id, boxOf(nodes2.findIndex(function (q) { return q.id === id; }))]; });
-      return commit(t2, { name: 'multimer count', ids: ids, quiet: true, reparse: true, then: function () { if (!shared.afSbgn) was.forEach(function (w) { if (svSettle(w[0], null)) svHold(w[0], w[1]); }); } });
+      var done = commit(t2, { name: 'multimer count', ids: ids, quiet: true, reparse: true, then: function () { if (!shared.afSbgn) was.forEach(function (w) { if (svSettle(w[0], null)) svHold(w[0], w[1]); }); } });
+      if (done) packRound(ids);   // a member's complex packed round it, in the same step
+      return done;
     }
     function sbSet(k, v, is) {   // every node of is given the value, one undo step; true when the text changed
       var ids = is.map(function (i) { return nodes2[i].id; }), t2 = shared.text;
@@ -212,7 +217,7 @@ import { liveOff, sizeOff } from './live.js';
         }
       });
       if (t2 === shared.text) return false;
-      commit(t2, { name: 'properties', sel: ids, quiet: true });
+      if (commit(t2, { name: 'properties', sel: ids, quiet: true }) && k === 'multimer') packRound(ids);   // a member made a multimer or single: its complex packed round it
       return true;
     }
     function sbEnds(id, o, box) { var t2 = sbJs.scaleEnds(shared.text, id, o, box); if (t2 !== shared.text) { setText(t2); parse(); } }   // a complex's line ends after its box was set (dragEnd, core.js)
@@ -299,6 +304,33 @@ import { liveOff, sizeOff } from './live.js';
         var c = k.indexOf(':'), db = k.slice(0, c);
         return { key: k, db: db, val: k.slice(c + 1), q: ab.indexOf(k) >= 0 ? 'bqmodel:isDescribedBy' : 'bqbiol:isDescribedBy', own: ab.indexOf(k) < 0 && /^(pubmed|doi)$/.test(db), about: ab.indexOf(k) >= 0 };
       }) };
+    }
+    // a process's identifiers (Properties, Identifiers of a process): the links under bqbiol:is of its glyph (its Rhea
+    // reaction), as an entity's (sbgn_edit idsOf, setIds)
+    function sbRxIdsOf() {
+      var R = sbRefsOf();
+      if (!R || !sbJs.idsOf) return null;
+      var L; try { L = sbJs.idsOf(shared.text, shared.sb.base, R.id); } catch (e) { return null; }
+      return { id: R.id, items: L.filter(function (x) { return x.q === 'bqbiol:is'; }).map(function (x) { var c = x.key ? x.key.indexOf(':') : -1; return { key: x.key || x.link, db: c > 0 ? x.key.slice(0, c) : '', val: c > 0 ? x.key.slice(c + 1) : x.link, own: idOwn(x.q, x.key) }; }) , signal: sbRxSignal(R.id) };
+    }
+    // a macromolecule, nucleic acid feature or complex consumed or produced: a signalling step, which no Rhea reaction of
+    // the name tables can match (process.js matches chemicals), so Properties offers it no Rhea identifier
+    function sbRxSignal(pid) {
+      var cls = sbClasses(), arc = sbArcClasses(), MACRO = /^(macromolecule|nucleic acid feature|complex)( multimer)?$/, p = -1;
+      nodes2.some(function (n, i) { if (n.id === pid) { p = i; return true; } return false; });
+      if (p < 0) return false;
+      return edges2.some(function (e) {
+        var c = e && arc[e.id];
+        return (c === 'consumption' && e.t === p && nodes2[e.s] && MACRO.test(cls[nodes2[e.s].id] || '')) || (c === 'production' && e.s === p && nodes2[e.t] && MACRO.test(cls[nodes2[e.t].id] || ''));
+      });
+    }
+    function sbRxIdsSet(pid, add, del) {
+      var L = sbJs.idsOf(shared.text, shared.sb.base, pid), mine = L.filter(function (x) { return x.q === 'bqbiol:is' && idOwn(x.q, x.key); }).map(function (x) { return x.key; });
+      var keys = mine.filter(function (k) { return del.indexOf(k) < 0; }), t2;
+      add.forEach(function (k) { if (keys.indexOf(k) < 0) keys.push(k); });
+      t2 = sbJs.setIds(shared.text, pid, keys);
+      if (t2 === shared.text) return false;
+      return commit(t2, { name: 'identifiers changed', ids: [pid], sel: shared.selN.map(function (i) { return nodes2[i].id; }), selE: shared.selE.map(function (k) { return edges2[k].id; }) });
     }
     function sbRefsSet(pid, add, del) {
       var now = sbJs.refsOf(shared.text, pid).split(' ').filter(function (k) { return k && del.indexOf(k) < 0; });
@@ -406,31 +438,65 @@ import { liveOff, sizeOff } from './live.js';
       if (!base || typeof DOMParser === 'undefined') return [];
       try { D = new DOMParser().parseFromString(base, 'application/xml'); } catch (e) { return []; }
       var own = {}, P = {}, out = [], PROC = /^(process|omitted process|uncertain process|association|dissociation)$/, CAT = /^(catalysis|modulation|stimulation|necessary stimulation)$/;
+      var gate = {}, into = {}, first = {}, side = {};   // logic operators (and their ports) and what goes into each; a process's first port
       Array.prototype.forEach.call(D.getElementsByTagNameNS('*', 'glyph'), function (g) {
-        var id = g.getAttribute('id');
-        if (!PROC.test(g.getAttribute('class') || '')) return;
+        var id = g.getAttribute('id'), cl = g.getAttribute('class') || '', ports = Array.prototype.filter.call(g.childNodes, function (c) { return c.localName === 'port' && c.getAttribute('id'); });
+        if (/^(and|or|not)$/.test(cl)) { gate[id] = id; ports.forEach(function (c) { gate[c.getAttribute('id')] = id; }); return; }
+        if (!PROC.test(cl)) return;
         own[id] = id;
-        Array.prototype.forEach.call(g.childNodes, function (c) { if (c.localName === 'port' && c.getAttribute('id')) own[c.getAttribute('id')] = id; });
+        ports.forEach(function (c, i) { own[c.getAttribute('id')] = id; if (!i) first[id] = c.getAttribute('id'); });
       });
-      var at = function (id) { return P[id] || (P[id] = out[out.push({ ins: [], outs: [], cats: [] }) - 1]); };
+      Array.prototype.forEach.call(D.getElementsByTagNameNS('*', 'arc'), function (a) {
+        var t = a.getAttribute('target');
+        if (a.getAttribute('class') === 'logic arc' && gate[t]) (into[gate[t]] || (into[gate[t]] = [])).push(a.getAttribute('source'));
+      });
+      var through = function (s, seen) {   // a catalyst drawn through a logic operator: the operator's inputs, nested ones followed
+        if (!gate[s]) return [s];
+        var g = gate[s], o = []; seen = seen || {};
+        if (seen[g]) return o; seen[g] = 1;
+        (into[g] || []).forEach(function (x) { through(x, seen).forEach(function (y) { if (o.indexOf(y) < 0) o.push(y); }); });
+        return o;
+      };
+      var at = function (id) {   // keys: the process's own identifiers (its Rhea reaction); enz: its catalysts (catalysis arcs)
+        if (P[id]) return P[id];
+        var keys = []; try { keys = sbJs.idsOf(shared.text, shared.sb.base, id).map(function (x) { return x.key; }).filter(Boolean); } catch (e) { failed("sbcreate.js at", e); }
+        return (P[id] = out[out.push({ id: id, nodes: [id], keys: keys, ins: [], outs: [], cats: [], enz: [] }) - 1]);
+      };
       Array.prototype.forEach.call(D.getElementsByTagNameNS('*', 'arc'), function (a) {
         var c = a.getAttribute('class') || '', s = a.getAttribute('source'), t = a.getAttribute('target');
         if (c === 'consumption' && own[t]) at(own[t]).ins.push(s);
-        else if (c === 'production' && own[s]) at(own[s]).outs.push(t);
-        else if (CAT.test(c) && own[t]) at(own[t]).cats.push(s);
+        else if (c === 'production' && own[s]) { at(own[s]).outs.push(t); (side[own[s]] || (side[own[s]] = [])).push([s, t]); }
+        else if (CAT.test(c) && own[t]) through(s).forEach(function (x) { at(own[t]).cats.push(x); if (c === 'catalysis') at(own[t]).enz.push(x); });
+      });
+      out.forEach(function (p) {   // a reversible process: production arcs from both ports and none consumed; the first port's side read as its ins
+        var L = side[p.id] || [];
+        if (p.ins.length || !first[p.id] || !L.some(function (x) { return x[0] === first[p.id]; }) || L.every(function (x) { return x[0] === first[p.id]; })) return;
+        p.ins = L.filter(function (x) { return x[0] === first[p.id]; }).map(function (x) { return x[1]; });
+        p.outs = L.filter(function (x) { return x[0] !== first[p.id]; }).map(function (x) { return x[1]; });
       });
       return out;
     }
     function sbAnnWrite(list) {   // one step: each qualifier's own keys kept, the new ones after them, then the notes line
       var t2 = shared.text;
       list.forEach(function (w) {
-        var L = sbJs.idsOf(t2, shared.sb.base, w.id), hv = L.some(function (x) { return x.q === 'bqbiol:hasVersion' && idOwn(x.q, x.key); });
-        [[hv ? 'hasVersion' : 'is', w.is], ['isEncodedBy', w.encodedBy], ['hasProperty', w.property]].forEach(function (q) {
+        var L = sbJs.idsOf(t2, shared.sb.base, w.id);
+        if (w.del && w.del.length) {   // Find replacing an identity: each qualifier's keys less those taken out
+          ['is', 'hasVersion', 'isEncodedBy', 'hasProperty'].forEach(function (l) {
+            var cur = L.filter(function (x) { return x.q === 'bqbiol:' + l && x.key && !/^https?:/i.test(x.key); }).map(function (x) { return x.key; });
+            var keep = cur.filter(function (k) { return !w.del.some(function (d) { return d.q === 'bqbiol:' + l && d.key === k; }); });
+            if (keep.length !== cur.length) t2 = sbJs.setIds(t2, w.id, keep, undefined, l);
+          });
+          L = sbJs.idsOf(t2, shared.sb.base, w.id);
+        }
+        var hv = L.some(function (x) { return x.q === 'bqbiol:hasVersion' && idOwn(x.q, x.key); });
+        [[hv ? 'hasVersion' : 'is', w.is], ['hasVersion', w.version || []], ['isEncodedBy', w.encodedBy], ['hasProperty', w.property]].forEach(function (q) {
           if (!q[1].length) return;
           var mine = L.filter(function (x) { return x.q === 'bqbiol:' + q[0] && idOwn(x.q, x.key); }).map(function (x) { return x.key; });
           t2 = sbJs.setIds(t2, w.id, mine.concat(q[1].filter(function (k) { return mine.indexOf(k) < 0; })), undefined, q[0]);
         });
-        t2 = sbJs.noteLine(t2, w.id, 'Annotated automatically:', w.note);
+        if (w.note) t2 = sbJs.noteLine(t2, w.id, 'Annotated automatically:', w.note);
+        else if (w.noteDrop) t2 = sbJs.noteLine(t2, w.id, 'Annotated automatically:', null);   // a pick by hand: Annotate's line no longer says what it holds
+        if (w.online) t2 = sbJs.noteLine(t2, w.id, 'Searched online:', w.online);   // Find's Search online: where the pick came from
       });
       if (t2 === shared.text) return false;
       var sel = shared.selN.map(function (k) { return nodes2[k].id; });
@@ -507,12 +573,12 @@ import { liveOff, sizeOff } from './live.js';
     }
     // Colours on SBGN-ML maps, kept per map or read from it (mapCols): the map's own (sbgn_edit.defaults: the fill most glyphs of the
     // kind have; the Default colours for a kind the map lacks), the viewer's Default colours, none, or Confetti
-    function sbCols() { return mapCols(['file', 'none', 'default', 'confetti', 'custom'], sbIs); }
+    function sbCols() { return mapCols(['file', 'none', 'default', 'linen', 'confetti', 'custom'], sbIs); }
     function sbSquares(mode) {   // five at most, the first at the right (row-reverse), each colour once
       if (mode === 'confetti') return confettiSquares();
       var seen = {}, h = '', kept = mode === 'custom' ? defsKept() : {};
       SB_SQ.forEach(function (c) {
-        var k = kept[c], x = mode === 'none' ? '#FFFFFF' : mode === 'default' ? sbJs.fillFor(c) : k && k.fill ? k.fill : sbJs.defaults(srcEd(), null, c).fill || '#FFFFFF';
+        var k = kept[c], x = mode === 'none' ? '#FFFFFF' : isScheme(mode) ? sbFill(mode, c) : k && k.fill ? k.fill : sbJs.defaults(srcEd(), null, c).fill || '#FFFFFF';
         x = String(sbJs.flat(x)).toUpperCase();
         if (seen[x]) return; seen[x] = 1;
         h += '<i style="background:' + x + '" title="' + c + ', ' + x + '"></i>';
@@ -532,16 +598,18 @@ import { liveOff, sizeOff } from './live.js';
     // choice (its border black), as a new one of its kind would get it (defOf); Original puts back the map's own (colsPick); Custom a
     // kind with a kept look its fill, border and width, the rest as they are; Confetti every entity, complexes too, a pastel
     // of its own, one after another (compartments as they are). Every line black, under Confetti a colour of its own
-    // (confettiLine); processes, gates and the other glyphs their border black. One parse (sbgn_edit.restyleAll)
-    function sbPlan(mode, pick) {   // [[node index, its look], ...] under a choice of Colours, as sbRecolour sets them (pick: Confetti's colours picked)
+    // (confettiLine); processes and logic gates (AND, OR, NOT) white with an outline of the lines' kind, a colour of its own
+    // (sbConfLine), the other glyphs their border black. One parse (sbgn_edit.restyleAll)
+    function sbConfLine(c) { return /^(process|omitted process|uncertain process|association|dissociation|and|or|not)$/.test(c); }   // outlined under Confetti
+    function sbPlan(mode, pick, lh) {   // [[node index, its look], ...] under a choice of Colours, as sbRecolour sets them (pick: Confetti's colours picked; lh: the line hues already taken, shared with the map's lines)
       if (sbActMemo[0] !== shared.text) sbActMemo = [shared.text, sbJs.activities(shared.text)];   // one parse per change of the map (sbIs asks for each choice)
       var cls = sbClasses(), acts = sbActMemo[1], kept = mode === 'custom' ? defsKept() : {}, hues = [], P = [];
       nodes2.forEach(function (n, i) {
         var c = cls[n.id] || '';
-        if (!SB_FILLED.test(c)) { if (sbJs.LOOKS.test(c) && mode !== 'custom') P.push([i, { line: null }]); return; }
+        if (!SB_FILLED.test(c)) { if (sbJs.LOOKS.test(c) && mode !== 'custom') P.push([i, { line: mode === 'confetti' && pick && sbConfLine(c) ? confettiLine(lh || []).toUpperCase() : null }]); return; }
         var base = c.replace(/ multimer$/, ''), u = acts[n.id], o;
         var ff = sbJs.fillFor(u != null ? 'biological activity' : base === 'terminal' ? 'tag' : base, u);   // a terminal coloured as a tag
-        if (mode === 'default') o = { fill: ff, line: null };
+        if (isScheme(mode)) o = { fill: sbFill(mode, u != null ? 'biological activity' : base === 'terminal' ? 'tag' : base, u), line: null };
         else if (mode === 'none') o = { fill: null, line: null };
         // Custom: a look kept the old way (a share of a size, no w) left out, as defOf
         else if (mode === 'custom') { var k = kept[lookKey(base, u)]; if (!k || !(k.w > 0)) return; o = {}; ['fill', 'line', 'width'].forEach(function (q) { if (q in k) o[q] = k[q]; }); }
@@ -569,13 +637,14 @@ import { liveOff, sizeOff } from './live.js';
     function sbRecolour(mode) {
       if (mode === 'file' || !palOn()) return false;
       var M = {};
-      sbPlan(mode, true).forEach(function (q) { M[nodes2[q[0]].id] = q[1]; });
-      var lh = [], t2 = sbJs.restyleAll(shared.text, M, null, mode === 'custom' ? null : function () { return mode === 'confetti' ? confettiLine(lh).toUpperCase() : null; });
+      var lh = [];
+      sbPlan(mode, true, lh).forEach(function (q) { M[nodes2[q[0]].id] = q[1]; });
+      var t2 = sbJs.restyleAll(shared.text, M, null, mode === 'custom' ? null : function () { return mode === 'confetti' ? confettiLine(lh).toUpperCase() : null; });
       return commit(t2, { name: 'colours', sel: [], quiet: true });   // true when the map changed (an undo step made)
     }
     function svBase(i) {
       var c = ((sbClasses()[nodes2[i].id] || '').replace(/ multimer$/, '')) || 'macromolecule', b = boxOf(i);
-      try { var D = defOf(c); if (D && D.w && D.h) return [D.w, D.h]; } catch (e) { /* its own size */ }
+      try { var D = defOf(c); if (D && D.w && D.h) return [D.w, D.h]; } catch (e) { failed("sbcreate.js svBase", e); }
       return [b[2], b[3]];
     }
     function svCopies(id) {   // the other macromolecules named as node id (an SBGN-ML map's, Process Description): their ids
@@ -623,7 +692,7 @@ import { liveOff, sizeOff } from './live.js';
     }
     var SB_COLS;
     function __run3() {   // run at start, in order (__start)
-    SB_COLS = [['file', 'Original', 'The map\u2019s own colours. New glyphs in the colour most of their kind have.'], ['default', 'Mist and sage', 'The whole map and new glyphs in the starting colours: pale blue proteins, pale green small molecules'], ['none', 'No colours', 'The whole map and new glyphs unfilled'], ['custom', 'Custom default', 'The whole map and new glyphs in the colours kept by Set as default'], ['confetti', 'Confetti', 'Every glyph of the map, and every new one, a pastel of its own']];
+    SB_COLS = [['file', 'Original', 'The map\u2019s own colours. New glyphs in the colour most of their kind have.'], ['default', 'Mist and sage', 'The whole map and new glyphs in the starting colours: pale blue proteins, pale green small molecules'], ['linen', 'Sage and linen', 'The whole map and new glyphs in sage green proteins, linen small molecules'], ['none', 'No colours', 'The whole map and new glyphs unfilled'], ['custom', 'Custom default', 'The whole map and new glyphs in the colours kept by Set as default'], ['confetti', 'Confetti', 'Every glyph of the map, and every new one, a pastel of its own']];
     }
     var SB_SQ;
     function __run4() {   // run at start, in order (__start)
@@ -877,7 +946,7 @@ import { liveOff, sizeOff } from './live.js';
     var limMemo;
     function sbLimits() {
       if (!shared.sb || !sbJs || !sbJs.choices) return null;
-      var s = srcEd(); if (!limMemo || limMemo[0] !== s) { var c = {}; try { c = sbJs.choices(s); } catch (e) {} limMemo = [s, { strict: c.strict == null ? null : c.strict, pdOnly: c.pdOnly == null ? null : c.pdOnly, cdc: c.cdc == null ? null : c.cdc }]; }
+      var s = srcEd(); if (!limMemo || limMemo[0] !== s) { var c = {}; try { c = sbJs.choices(s); } catch (e) { failed("sbcreate.js sbLimits", e); } limMemo = [s, { strict: c.strict == null ? null : c.strict, pdOnly: c.pdOnly == null ? null : c.pdOnly, cdc: c.cdc == null ? null : c.cdc }]; }
       return limMemo[1];
     }
     function sbCloneColour(v) {   // #RRGGBB or #RRGGBBAA; empty: the default grey

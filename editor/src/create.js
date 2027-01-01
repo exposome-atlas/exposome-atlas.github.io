@@ -7,8 +7,10 @@ import { sbJs } from './engines.js';
 import { CD_DEF_KEY, CD_GATE, PF_CD, cdClick, cdDeleteItem, cdFill, cdGateMarks, cdGhost, cdInfo, cdItems, cdKind, cdMake, cdNameDown, cdOverMarks, cdPal } from './cdcreate.js';
 import { origAll, origKeep, origGh, origPut } from './own.js';
 import NT from '../../renderers/converter/notation.js';   // the notation's kinds and rules table
-import { annotateItem } from './annotate.js';
+import { annotateItem, findFor, findWrite, findOnline, onlineDb, findProc, tablesDates } from './annotate.js';
 
+// a failure handled here noted where tests read it (self.__failures; release/empty-handlers.js)
+function failed(where, e) { var l = self.__failures || (self.__failures = []); if (l.length < 500) l.push({ where: where, at: Date.now(), what: String(e && e.message ? (e.name || 'Error') + ': ' + e.message : e).slice(0, 300) }); }
     // ---------- making new things: the palette (editor/src/create.js) ----------
     // The full editor: entities taken from a palette in the Edit window, as in yEd and Newt. A click on
     // a sign takes it for one use: the next click on the map puts it there and the sign lets go; a double click keeps it
@@ -171,7 +173,7 @@ import { annotateItem } from './annotate.js';
     // which set the palette shows: PD or AF, and AF's look, per map in this browser; a map not chosen yet
     // starts on what its file is (an Activity Flow file AF in the SBGN view, else PD)
     PAL_KEY = 'atlas-edit-palette', palSet = { lang: 'pd' };
-    RK.when(function () { [PAL_KEY, CHOICE_KEY || 'atlas-edit-map-choices'].forEach(function (k) { try { var t = localStorage.getItem(k), all = t && RK.in(JSON.parse(t) || {}); if (all && JSON.stringify(RK.out(all)) !== t) localStorage.setItem(k, JSON.stringify(RK.out(all))); } catch (e) {} }); });   // the palettes and the map choices under the IDs once the list is in
+    RK.when(function () { [PAL_KEY, CHOICE_KEY || 'atlas-edit-map-choices'].forEach(function (k) { try { var t = localStorage.getItem(k), all = t && RK.in(JSON.parse(t) || {}); if (all && JSON.stringify(RK.out(all)) !== t) localStorage.setItem(k, JSON.stringify(RK.out(all))); } catch (e) { failed("create.js __run4", e); } }); });   // the palettes and the map choices under the IDs once the list is in
     }
     function palStore() { try { return RK.in(JSON.parse(localStorage.getItem(PAL_KEY)) || {}); } catch (e) { return {}; } }   // each map's under its ID (rec.key), written so (rec.out)
     function palId() { return site && (site.id || site.path) || name || null; }   // the map edited (V.current is the editor's own entry then)
@@ -181,7 +183,7 @@ import { annotateItem } from './annotate.js';
       if (k && (k.lang === 'pd' || k.lang === 'af')) return { lang: af ? 'af' : k.lang, strict: k.strict === true, sbgn: k.sbgn === true, cdc: k.cdc != null ? k.cdc === true : nt().val.cdc };
       return { lang: af ? 'af' : 'pd', strict: !nt().val.rn, sbgn: nt().val.sbgn, cdc: nt().val.cdc };   // a map with no choice of its own: Settings, Notation, New maps start with
     }
-    function palKeep() { var all = palStore(), id = palId(); if (!id) return; all[id] = palSet; try { localStorage.setItem(PAL_KEY, JSON.stringify(RK.out(all))); } catch (e) {} }
+    function palKeep() { var all = palStore(), id = palId(); if (!id) return; all[id] = palSet; try { localStorage.setItem(PAL_KEY, JSON.stringify(RK.out(all))); } catch (e) { failed("create.js palKeep", e); } }
     function palSign(q) {
       return '<button type="button" class="m2-ui-sign" data-make="' + q[0] + '" title="' + q[1] + ((q[0] === 'and' || q[0] === 'or') && !noteSays('fan').refuse ? ', several lines out (experimental)' : '') + (ARCS[q[0]] ? ': drag from one node to another (click: once; double click: several)' : CD_GATE[q[0]] ? (/^(NOT|UNKNOWN)$/.test(CD_GATE[q[0]]) ? ': drag from the input to the reaction\u2019s square or the target species, or click one then the other' : ': click the inputs, then the reaction\u2019s square or the target species') + ' (double click: several)' : ' (click: once; double click: several)') + '" aria-label="' + q[1] + '" aria-pressed="false">' +
         '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">' + q[2] + '</svg></button>';
@@ -216,7 +218,7 @@ import { annotateItem } from './annotate.js';
     // has no choice of its own. A page without it (an older page with this editor): none ticked
     var NT0;
     function nt() { return V.notation || NT0 || (NT0 = { val: { sbgn: false, rn: true, cdc: false, prot: false, bind: false, clone: false, sitesShown: false }, preset: 'Default' }); }
-    function strictWhy() { return within().sbgn && !mapStrict() ? 'Strict SBGN is set in Settings, Preferred environment' : 'Strict SBGN is ticked in the palette'; }
+    function strictWhy() { return within().sbgn && !mapStrict() ? 'Strict SBGN is set in Settings, Environment' : 'Strict SBGN is ticked in the palette'; }
     function redWhy() { return 'Process Description only is ticked in the panel'; }
     // Strict SBGN, unticked by default (per map in this browser, `sbgn`): ticked, what is drawn from then on keeps to the
     // SBGN specification of the map's own notation alone (mapLang; notation.js, the set strict), whatever palette tab is
@@ -272,8 +274,8 @@ import { annotateItem } from './annotate.js';
       // the detectors, each the items of one kind a map holds (notation.js FEATURES names them), then each limit's rows
       var D = { strictLines: [], reducedLines: [], gateFanout: [], beads: [], circles: [], equivalences: [], tags: [], terminals: [], delays: [], cdUnits: [], naStates: [], complexStates: [], gateChains: [] }, outs = {}, arc = {};
       brMemo = [shared.text, {}, lang];   // the checks' own reasons ask within() again while this runs
-      try { (shared.F.circles && shared.F.circles.read() || []).forEach(function (c) { D.circles.push(c.m || []); }); } catch (e) {}
-      try { if (shared.text.indexOf('style.bead') >= 0 && sbJs && sbJs.beadIds) D.beads = sbJs.beadIds(shared.text).slice(); } catch (e) {}
+      try { (shared.F.circles && shared.F.circles.read() || []).forEach(function (c) { D.circles.push(c.m || []); }); } catch (e) { failed("create.js mapBreaks", e); }
+      try { if (shared.text.indexOf('style.bead') >= 0 && sbJs && sbJs.beadIds) D.beads = sbJs.beadIds(shared.text).slice(); } catch (e) { failed("create.js mapBreaks", e); }
       nodes2.forEach(function (n, i) {
         if (roleOf(i) === 'tag') (n.sub != null ? D.terminals : D.tags).push(n.id);
         var k = ntKind(i); if (k && k.kind === 'gate' && k.cls === 'delay') D.delays.push(n.id);
@@ -359,7 +361,7 @@ import { annotateItem } from './annotate.js';
       if (limShown === key && el.isConnected) return;
       limShown = key;
       el.hidden = !L.length;
-      el.innerHTML = L.map(function (q) { return '<p>' + q.text + ' <button type="button" data-lim="' + q.key + '">Select them</button></p>'; }).join('');
+      el.innerHTML = L.map(function (q) { return '<p>' + q.text + ' <button type="button" class="m2-ui-text m2-ui-silent" data-lim="' + q.key + '">Select them</button></p>'; }).join('');
     }
     function limSelect(key) {   // the items the line names, selected as a press would, nothing else
       var q = limLines().filter(function (x) { return x.key === key; })[0];
@@ -610,7 +612,7 @@ import { annotateItem } from './annotate.js';
     var CHOICE_KEY, choiceMemo;
     function __run12() {   // run at start, in order (__start)
     CHOICE_KEY = 'atlas-edit-map-choices', choiceMemo = {};
-    try { ['atlas-edit-style', 'atlas-edit-sb-colours', 'atlas-edit-cd-colours'].forEach(function (k) { localStorage.removeItem(k); }); } catch (e) {}
+    try { ['atlas-edit-style', 'atlas-edit-sb-colours', 'atlas-edit-cd-colours'].forEach(function (k) { localStorage.removeItem(k); }); } catch (e) { failed("create.js __run12", e); }
     }   // the earlier choices for every map at once
     function choicesKept() { try { return RK.in(JSON.parse(localStorage.getItem(CHOICE_KEY)) || {}); } catch (e) { return {}; } }   // the same (rec.in)
     function mapChoice(what, ids) { var id = palId(), k = id && choicesKept()[id], v = k && k[what]; return ids.indexOf(v) >= 0 ? v : null; }
@@ -619,7 +621,7 @@ import { annotateItem } from './annotate.js';
       choiceMemo = {};
       if (!id) return;
       (all[id] = all[id] || {})[what] = v;
-      try { localStorage.setItem(CHOICE_KEY, JSON.stringify(RK.out(all))); } catch (e) {}
+      try { localStorage.setItem(CHOICE_KEY, JSON.stringify(RK.out(all))); } catch (e) { failed("create.js keepMapChoice", e); }
     }
     // Original, Colours' first choice: the map's own colours. Taken (the format's colours(), by element) when another
     // choice is made while the map is in its own colours, kept per map in this browser and with the map on GitHub
@@ -630,6 +632,7 @@ import { annotateItem } from './annotate.js';
     var pickSeq;
     function __run14() {   // run at start, in order (__start)
     pickSeq = 0;
+    SCHEME_MORE = { linen: { protein: '#C1D7CE', metabolite: '#F0EDDE' } };   // its compartment Mist and sage's #F7F6F3
     }
     function colsPick(v, cur, take, back, recolour) {   // a choice of Colours on the map (cur: the one it shows): take its own colours, put them back, or recolour
       var id = palId(), seq = ++pickSeq;
@@ -694,6 +697,18 @@ import { annotateItem } from './annotate.js';
     function confettiHex(h) {
       var s = .55, l = .82, f = function (n) { var k = (n + h / 30) % 12, a = s * Math.min(l, 1 - l); return l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)); };
       return '#' + [f(0), f(8), f(4)].map(function (v) { return ('0' + Math.round(v * 255).toString(16)).slice(-2); }).join('');
+    }
+    // the schemes beside Mist and sage ('default'): each as Mist and sage but its protein, small molecule and compartment
+    // fills (the Metabolism Regulation Colours page's Colour Scheme #009, complexes white); an activity as its entity.
+    // The one master for both formats (sbcreate.js sbFill, cdcreate.js cdColourIn)
+    var SCHEME_MORE;   // set at start (__run14)
+    function isScheme(m) { return m === 'default' || !!SCHEME_MORE[m]; }   // Mist and sage or one of its kind
+    function schemeRole(m, role) { var S = SCHEME_MORE[m]; return S && S[role] || null; }   // a scheme's own fill for a role (protein, metabolite, compartment), else null: Mist and sage's
+    function sbFill(m, cls, unit) {   // an SBGN glyph's fill under a scheme: Mist and sage's (sbgn_edit.fillFor), a protein's, small molecule's or compartment's the scheme's own
+      var f = sbJs.fillFor(cls, unit);
+      if (!f || !SCHEME_MORE[m]) return f;
+      var c = cls === 'biological activity' ? sbJs.unitClass(unit) : String(cls || '').replace(/ multimer$/, '');
+      return schemeRole(m, c === 'macromolecule' ? 'protein' : c === 'simple chemical' ? 'metabolite' : c === 'compartment' ? 'compartment' : '') || f;
     }
     function confettiFill(text) { return confettiPick(confettiHues(text)); }   // the next confetti colour, #rrggbb, for the map's text (any format: #rrggbb, #rrggbbaa, CellDesigner's ARGB)
     function confettiHues(text) {   // the clearly coloured hues in a text
@@ -803,7 +818,7 @@ import { annotateItem } from './annotate.js';
         if (!id) return;
         all[id] = Object.assign({}, all[id]);
         all[id].sites = on;
-        try { localStorage.setItem(PAL_KEY, JSON.stringify(RK.out(all))); } catch (e) {}
+        try { localStorage.setItem(PAL_KEY, JSON.stringify(RK.out(all))); } catch (e) { failed("create.js sitesKeep", e); }
       });
     }
     var sitesHelp;
@@ -831,7 +846,7 @@ import { annotateItem } from './annotate.js';
     function palFoldKept() { try { return localStorage.getItem('atlas-ed-notation-open') === 'on'; } catch (e) { return false; } }
     function palFold(open) {
       pal.querySelector('.m2-ed-pfoldin').hidden = !open; pal.querySelector('.m2-ed-pfoldb').setAttribute('aria-expanded', String(open));
-      try { if (open) localStorage.setItem('atlas-ed-notation-open', 'on'); else localStorage.removeItem('atlas-ed-notation-open'); } catch (e) {}
+      try { if (open) localStorage.setItem('atlas-ed-notation-open', 'on'); else localStorage.removeItem('atlas-ed-notation-open'); } catch (e) { failed("create.js palFold", e); }
     }
     function palOk(kind) { return palSet0(PALS[palKey()]).some(function (s) { return s[1].some(function (q) { return q[0] === kind; }); }); }
     var palMap;
@@ -1041,6 +1056,19 @@ import { annotateItem } from './annotate.js';
     }
     // the complexes that took a member packed, in the same undo step (Pack's own code, layTool)
     function joinPack(cids) { if (cids.length) layTool('pack', cids, true); }
+    // a member whose drawing changed size (made a multimer or single, its count's unit): the outermost complex round it
+    // packed, in the same undo step, so the complex holds it as Repack complex would (not where members are not drawn)
+    function packRound(ids) {
+      if (shared.afSbgn) return;
+      var cs = [];
+      ids.forEach(function (id) {
+        var i = nodes2.findIndex(function (n) { return n.id === id; }), c = null;
+        if (i < 0) return;
+        for (var u = nodes2[i].up; u != null; u = nodes2[u].up) if (nodes2[u].shape.kind === 'Complex') c = u;
+        if (c != null && cs.indexOf(nodes2[c].id) < 0) cs.push(nodes2[c].id);
+      });
+      joinPack(cs);
+    }
     // a submap's terminals: tags on its border (yEd's Tag, a top-level node as the submap: neither holds the other), each
     // moving with its submap as what a group holds (inside); sub: the submap a tag belongs to. A tag the file calls a
     // terminal (node property SBGN class) touching a submap, or one inside a submap's box meeting one of its sides (a yEd
@@ -1084,8 +1112,19 @@ import { annotateItem } from './annotate.js';
     }
     function onBorder(b, q) {   // [its box on submap q's nearest side, inside and touching it, its way]
       var c = [b[0] + b[2] / 2, b[1] + b[3] / 2], L = Math.max(b[2], b[3]), S = Math.min(b[2], b[3]);
-      var oy = Math.max(q[1] - c[1], 0, c[1] - q[1] - q[3]), ox = Math.max(q[0] - c[0], 0, c[0] - q[0] - q[2]);   // the side nearest its centre, as a segment
-      var d = [Math.hypot(c[0] - q[0], oy), Math.hypot(q[0] + q[2] - c[0], oy), Math.hypot(ox, c[1] - q[1]), Math.hypot(ox, q[1] + q[3] - c[1])], k = d.indexOf(Math.min.apply(null, d));
+      // its centre inside the submap: the side whose track is nearest it, the line its centre keeps on that side (L/2 in
+      // from it, from S/2 to S/2 short of the corners), so a terminal moved along its side stays on it, held at the corner,
+      // whatever the submap's size (measured to the sides themselves, on a low submap it turned after a few pixels down);
+      // outside: the side nearest it, as a segment
+      var seg = function (u, lo, hi) { return Math.max(lo - u, 0, u - Math.max(lo, hi)); }, d;
+      if (c[0] >= q[0] && c[0] <= q[0] + q[2] && c[1] >= q[1] && c[1] <= q[1] + q[3]) {
+        var ty = seg(c[1], q[1] + S / 2, q[1] + q[3] - S / 2), tx = seg(c[0], q[0] + S / 2, q[0] + q[2] - S / 2);
+        d = [Math.hypot(c[0] - q[0] - L / 2, ty), Math.hypot(q[0] + q[2] - L / 2 - c[0], ty), Math.hypot(tx, c[1] - q[1] - L / 2), Math.hypot(tx, q[1] + q[3] - L / 2 - c[1])];
+      } else {
+        var oy = seg(c[1], q[1], q[1] + q[3]), ox = seg(c[0], q[0], q[0] + q[2]);
+        d = [Math.hypot(c[0] - q[0], oy), Math.hypot(q[0] + q[2] - c[0], oy), Math.hypot(ox, c[1] - q[1]), Math.hypot(ox, q[1] + q[3] - c[1])];
+      }
+      var k = d.indexOf(Math.min.apply(null, d));
       var clamp = function (v, lo, hi) { return Math.max(lo, Math.min(v, Math.max(lo, hi))); };
       if (k < 2) { var y = clamp(c[1] - S / 2, q[1], q[1] + q[3] - S); return [[k ? q[0] + q[2] - L : q[0], y, L, S], k ? 'left' : 'right']; }
       var x = clamp(c[0] - S / 2, q[0], q[0] + q[2] - S);
@@ -1511,6 +1550,8 @@ import { annotateItem } from './annotate.js';
         // on a process among several processes selected: all of them, as Properties' tick box (sbReversibleAll)
         var rvAll = shared.selN.indexOf(k) >= 0 ? PF_SB.rx.all() : null;
         if (rv && (rv.can || rv.rev)) pit.push([rv.rev ? 'Make irreversible' : 'Make reversible', function () { if (rvAll) PF_SB.rx.setAll(rvAll.map(function (q) { return q.rid; }), !rv.rev); else sbReversible(pid, !rv.rev, false); }]);
+        var pan = annotateItem(PF_SB, selMany(k) ? shared.selN.filter(function (i) { return nodes2[i].shape.kind === 'Process'; }).map(function (i) { return nodes2[i].id; }) : [pid], warn);   // its Rhea reaction (annotate.js planProcs)
+        if (pan) pit.push(pan);
         return pit;
       }
       // a compartment's name in one of its nine places: Place name
@@ -1765,14 +1806,14 @@ import { annotateItem } from './annotate.js';
       if (i < 0) return;
       var t2 = sbJs.multimer(shared.text, id, on, sbO());
       if (!on) {
-        commit(countOff(t2, i), { name: 'multimer', sel: [id], quiet: true });
+        if (commit(countOff(t2, i), { name: 'multimer', sel: [id], quiet: true })) packRound([id]);
         return;
       }
       if (!commit(t2, { name: 'multimer', sel: [id], quiet: true, reparse: true })) return;
       var was = boxOf(nodes2.findIndex(function (n) { return n.id === id; }));
       if (!commit(sbJs.unit(shared.text, id, '', sbO()), { name: 'unit added to type in', sel: [id], quiet: true, reparse: true, then: function () { if (!shared.afSbgn && svSettle(id, null)) svHold(id, was); } })) return;   // its own step, so nothing typed takes back the unit alone
       var k = svList(nodes2.findIndex(function (n) { return n.id === id; })).map(function (q) { return q[3]; }).lastIndexOf(UI);
-      if (k >= 0) typeIn(id, k, true);
+      if (k >= 0) typeIn(id, k, true, function () { packRound([id]); }); else packRound([id]);   // its complex packed once the count is typed (or the unit dropped)
     }
     // an empty unit of information, as with state variables (made at once, its text added by a double
     // click): N:2's box (the converter's smallest), the last on the top, selected; room made for it (svSettle)
@@ -1824,7 +1865,7 @@ import { annotateItem } from './annotate.js';
     }
     // a name (j null), or the j-th icon's text (a state variable's value, a unit of information), typed in a box over the
     // map; Enter or leaving it keeps it, Esc not (a unit's text free: N:3, mt:prot, ct:mRNA; a CellDesigner map's icons have windows of their own, cdcreate.js cdSvWin)
-    function typeIn(id, j, fresh) {   // fresh: the unit was made for this typing, deleted again when nothing is kept
+    function typeIn(id, j, fresh, after) {   // fresh: the unit was made for this typing, deleted again when nothing is kept; after: run once the typing ends, on the same map
       if (shared.typing) shared.typing.done(true);
       var i = nodes2.findIndex(function (n) { return n.id === id; });
       if (i < 0) return;
@@ -1858,7 +1899,8 @@ import { annotateItem } from './annotate.js';
       // drawing is there, not whether it has text: an empty glyph has no text to hide and would still get the filled box
       var hid = au0 != null ? Array.prototype.slice.call(gN && gN[id] ? gN[id].querySelectorAll('text.m2-af-ut') : []) : textsOf(i, j);
       hid.forEach(function (el) { el.style.visibility = 'hidden'; });
-      inp.style.background = gN && gN[nodes2[i].id] ? 'transparent' : !sv && fl && fl.getAttribute('hasColor') !== 'false' && fl.getAttribute('color') ? fl.getAttribute('color').slice(0, 7) : '#fff';
+      var drawn = !!(gN && gN[nodes2[i].id]);   // the editor's own drawing in the page: the field stays transparent
+      inp.style.background = drawn ? 'transparent' : !sv && fl && fl.getAttribute('hasColor') !== 'false' && fl.getAttribute('color') ? fl.getAttribute('color').slice(0, 7) : '#fff';
       inp.style.color = lab && lab.getAttribute('textColor') || '#000';
       if (shared.cdPend && sv && !sv[0]) { inp.style.background = '#fff'; inp.style.border = '1px solid #000'; }   // a CellDesigner icon not in the file yet: nothing drawn under the field
       var grow = unit || (!!sv && sv[3] === SS);   // a new CellDesigner structural state grows too (cdrender: its text and 12 a side)
@@ -1870,8 +1912,22 @@ import { annotateItem } from './annotate.js';
         inp.style.background = '#fff'; inp.style.boxSizing = 'border-box'; inp.style.padding = '0';
         shapesOf(i, j).forEach(function (el) { el.style.visibility = 'hidden'; hid.push(el); });
       }
+      // a name longer than its glyph: the field grows with the text round the glyph's middle (from its left where the
+      // name is drawn from there), so every letter stays in view while typed; back to the glyph when the text fits again.
+      // Transparent past the glyph too (the owner's word: no box over the shape, the text simply runs past it, as it is
+      // drawn after Enter), the letters in a thin white halo; white with a frame only where the field is filled anyway (the editor's drawing not yet in the page)
+      var nm0 = !sv ? at0.slice() : null, bg0 = inp.style.background, cv = !sv && document.createElement('canvas').getContext('2d');
       var place = function () {   // at the glyph in the map's units: again after every zoom or pan (paint), so a pinch keeps it on its glyph
         var st = inp.style, n = inp.value.length;
+        if (nm0) {
+          var cs = getComputedStyle(inp);
+          cv.font = cs.fontStyle + ' ' + cs.fontWeight + ' ' + fs + 'px ' + cs.fontFamily;
+          var tw = Math.ceil(cv.measureText(inp.value).width) + fs + (padL || 0), wide = tw > nm0[2];
+          at0[2] = wide ? tw : nm0[2];
+          at0[0] = !wide || padL != null ? nm0[0] : nm0[0] + nm0[2] / 2 - tw / 2;
+          var clear = drawn && !own; st.background = wide && !clear ? '#fff' : bg0; st.boxShadow = wide && !clear ? '0 0 0 1px #999' : '';
+          var hz = Math.max(1, 1.5 * V.z); st.textShadow = wide && clear ? '0 0 ' + hz + 'px #fff, 0 0 ' + hz + 'px #fff, 0 0 ' + 2 * hz + 'px #fff' : '';   // a white halo round the letters only, so a line or a neighbour's name under them does not blur them
+        }
         if (grow) {   // a unit of information grows with its text round its centre, as the converter sizes it (5.4 a character, 8 more)
           var cx = at0[0] + at0[2] / 2, uw = !own ? Math.max(at0[2], Math.ceil(n * 5.4 + (unit ? 8 : 24)) + 4)
             : unit ? Math.ceil(Math.max(n, 3) * 5.4 * ik + 8 * ik) : n <= 2 ? 18 * ik : Math.ceil(n * 5.4 * ik + 12 * ik);
@@ -1882,12 +1938,17 @@ import { annotateItem } from './annotate.js';
         if (sv && !unit) st.borderRadius = at0[3] * V.z / 2 + 'px';
         if (padL != null) { st.textAlign = 'left'; st.paddingLeft = padL * V.z + 'px'; }
       };
-      if (grow) inp.addEventListener('input', place);
-      place();
+      if (grow || nm0) inp.addEventListener('input', place);
       V.view.appendChild(inp);
+      place();   // in the page first, so a name's font is read from its style
       shared.typing = {
         done: function (keep) {
           if (!shared.typing || shared.typing.inp !== inp) return;
+          typed(keep);
+          if (after && on && map === m0) after();
+        }, inp: inp, place: place
+      };
+      function typed(keep) {
           shared.typing = null; inp.remove(); hid.forEach(function (el) { el.style.visibility = ''; });
           var v = inp.value.replace(/[\r\n]+/g, ' ');
           if (shared.F.sv && sv) { shared.F.sv.typed(id, v, keep && on && map === m0); return; }   // the format's own (a CellDesigner map's new structural state)
@@ -1904,8 +1965,7 @@ import { annotateItem } from './annotate.js';
           if (au0 == null && !unit) svShareText(id, sv[0], r0, sv[4], v);   // its variable on every copy
           if (hs) shared.F.sites.typed(id, sv[4], v, sitesH());   // a typed site kept hidden as the map's others
           shared.dirty = true; quiet(); render(); paint(); changed();
-        }, inp: inp, place: place
-      };
+      }
       inp.addEventListener('keydown', function (e) {
         e.stopPropagation();
         if (e.key === 'Enter') { e.preventDefault(); shared.typing && shared.typing.done(true); V.view.focus({ preventScroll: true }); }
@@ -2005,7 +2065,7 @@ import { annotateItem } from './annotate.js';
     var afBoxes;
     function afUnitList() {
       if (!palOn() || !shared.afSbgn || !sbJs.actUnitBoxes) return {};
-      if (!afBoxes || afBoxes[0] !== shared.text) { var B = {}; try { B = sbJs.actUnitBoxes(shared.text, sbO()); } catch (e) {} afBoxes = [shared.text, B]; }
+      if (!afBoxes || afBoxes[0] !== shared.text) { var B = {}; try { B = sbJs.actUnitBoxes(shared.text, sbO()); } catch (e) { failed("create.js afUnitList", e); } afBoxes = [shared.text, B]; }
       return afBoxes[1];
     }
     function afEntry(i) {   // node i's unit as an svList entry ([text, centre, size, kind, index among its kind, true]), null for none
@@ -3010,20 +3070,22 @@ import { annotateItem } from './annotate.js';
         : r[2] === 'colour' ? '<span class="m2-ed-pc"><input type="color" tabindex="-1" aria-label="' + r[1] + ', picker"><input type="text" id="' + id + '" spellcheck="false" autocomplete="off"' + (r[0] === 'fill' ? ' placeholder="none"' : '') + '></span>'
         : r[2] === 'num' ? '<input type="number" id="' + id + '" step="any"' + (r[3] || (r[0] === 'width' ? ' min="0.25" max="20"' : /^[st][xy]$/.test(r[0]) ? '' : ' min="1" max="5000"')) + '>'
         : r[2] === 'card' ? '<input type="text" inputmode="decimal" class="m2-ed-card" id="' + id + '" placeholder="1" spellcheck="false" autocomplete="off">'
-        : r[2] === 'pic' ? '<span class="m2-ed-ppic"><img alt="" hidden><span class="m2-ed-ppicname"></span><button type="button" id="' + id + '">Upload</button><button type="button" class="m2-ed-ppicoff">Remove</button></span>'
+        : r[2] === 'pic' ? '<span class="m2-ed-ppic"><img alt="" hidden><span class="m2-ed-ppicname"></span><button type="button" class="m2-ui-text m2-ui-silent" id="' + id + '">Upload</button><button type="button" class="m2-ui-text m2-ui-silent m2-ed-ppicoff">Remove</button></span>'
         : '<input type="text" id="' + id + '" spellcheck="false" autocomplete="off">';
       return '<tr data-k="' + r[0] + '"' + (r[4] ? ' title="' + r[4] + '"' : '') + '><th><label for="' + id + '">' + r[1] + '</label></th><td>' + f + '</td></tr>';
     }).join('') + '</table>'; }
     var inW, inH, field, pNow;
     function __run44() {   // run at start, in order (__start)
     props.innerHTML = '<p>Properties</p>' + table(ROWS, ' m2-ed-pnode') + table(EROWS, ' m2-ed-pedge') + table(RROWS, ' m2-ed-prx') + table(IROWS, ' m2-ed-picon') + table(AROWS, ' m2-ed-pboth') + '<table class="m2-ed-ptab m2-ed-pcard" hidden></table>' +
-      '<table class="m2-ed-ptab m2-ed-prefs" hidden><tbody class="m2-ed-prefh"></tbody><tbody><tr class="m2-ed-padd" hidden><td colspan="2"><span class="m2-ed-ppic"><select class="m2-ed-pdb" aria-label="Database of the IDs typed"></select><input type="text" class="m2-ed-pin" aria-label="IDs or links to add" placeholder="IDs or links" spellcheck="false" autocomplete="off"><button type="button" class="m2-ed-pgo">Add</button></span></td></tr>' +
-      '</tbody><tbody class="m2-ed-prefl"></tbody><tbody class="m2-ed-pfold"></tbody></table>' +   // the row to add under the heading, over the list it adds to
-      '<button type="button" class="m2-ed-pdef" title="New ones of this kind from the palette take these">Set as default</button>' +
-      '<button type="button" class="m2-ed-pidef" title="The size a new one has on this map">Back to default</button>' +
-      '<button type="button" class="m2-ed-pall" title="Every glyph of this kind on the map takes this one\u2019s size, antenna and border width">Apply to all of this kind</button>' +
-      '<button type="button" class="m2-ed-pstd" title="Standard size and antenna of processes and logic gates, at the map\u2019s scale">Standard size</button>' +
-      '<button type="button" class="m2-ed-plall" title="Every line on the map takes this line\u2019s bends and width">Apply to all lines</button>';
+      '<table class="m2-ed-ptab m2-ed-pxids" hidden><tbody class="m2-ed-pxh"></tbody><tbody><tr class="m2-ed-pxadd" hidden><td colspan="2"><span class="m2-ed-ppic"><input type="text" class="m2-ed-pxin" aria-label="Rhea ID to add" placeholder="Rhea ID" spellcheck="false" autocomplete="off"><button type="button" class="m2-ui-text m2-ui-silent m2-ed-pxgo">Add</button><button type="button" class="m2-ui-text m2-ui-silent m2-ed-pxfind">Find</button></span></td></tr>' +
+      '<tr class="m2-ed-pxfrow" hidden><td colspan="2"><div class="m2-ed-pfl m2-ed-pxfl" aria-live="polite"></div></td></tr></tbody><tbody class="m2-ed-pxl"></tbody></table>' +   // a process's Identifiers (its Rhea reaction), above its References
+      '<table class="m2-ed-ptab m2-ed-prefs" hidden><tbody class="m2-ed-prefh"></tbody><tbody><tr class="m2-ed-padd" hidden><td colspan="2"><span class="m2-ed-ppic"><select class="m2-ed-pdb" aria-label="Database of the IDs typed"></select><input type="text" class="m2-ed-pin" aria-label="IDs or links to add" placeholder="IDs or links" spellcheck="false" autocomplete="off"><button type="button" class="m2-ui-text m2-ui-silent m2-ed-pgo">Add</button><button type="button" class="m2-ui-text m2-ui-silent m2-ed-pfind" hidden>Find</button><button type="button" class="m2-ed-pinfo m2-itip m2-ed-pfinfo" aria-label="About the name tables" data-info="" aria-expanded="false" hidden><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden="true"><circle cx="8" cy="8" r="7.2" stroke-width="1.1"/><path d="M8 7.3v4.2" stroke-width="1.8" stroke-linecap="round"/><circle cx="8" cy="4.6" r="1.2" fill="currentColor" stroke="none"/></svg></button></span></td></tr>' +
+      '<tr class="m2-ed-pfrow" hidden><td colspan="2"><div class="m2-ed-pfl" aria-live="polite"></div></td></tr></tbody><tbody class="m2-ed-prefl"></tbody><tbody class="m2-ed-pfold"></tbody></table>' +   // the row to add under the heading, over the list it adds to
+      '<button type="button" class="m2-ui-text m2-ui-silent m2-ed-pdef" title="New ones of this kind from the palette take these">Set as default</button>' +
+      '<button type="button" class="m2-ui-text m2-ui-silent m2-ed-pidef" title="The size a new one has on this map">Back to default</button>' +
+      '<button type="button" class="m2-ui-text m2-ui-silent m2-ed-pall" title="Every glyph of this kind on the map takes this one\u2019s size, antenna and border width">Apply to all of this kind</button>' +
+      '<button type="button" class="m2-ui-text m2-ui-silent m2-ed-pstd" title="Standard size and antenna of processes and logic gates, at the map\u2019s scale">Standard size</button>' +
+      '<button type="button" class="m2-ui-text m2-ui-silent m2-ed-plall" title="Every line on the map takes this line\u2019s bends and width">Apply to all lines</button>';
     pal.insertAdjacentElement('afterend', props);
     props.insertAdjacentElement('afterend', pmap);
     inW = props.querySelector('#m2-ed-w'), inH = props.querySelector('#m2-ed-h');
@@ -3047,7 +3109,7 @@ import { annotateItem } from './annotate.js';
     // nodes of one measure only (a process, a gate: oneMeasure, core.js): Width named Size and Height not shown, the one
     // field setting both
     function sizeWord(ns) { var lb = props.querySelector('label[for="m2-ed-w"]'); if (lb) lb.textContent = ns.length && ns.every(oneMeasure) ? 'Size' : 'Width'; }
-    function propsShow(all) { propsShow0(all); refsShow(); }   // the item's references or identifiers after its other rows
+    function propsShow(all) { propsShow0(all); pxShow(); refsShow(); }   // the item's references or identifiers after its other rows
     function propsShow0(all) {   // all: every field shown again, the one focused too (Esc)
       var i = propNode(), k = propEdge(), r2 = function (v) { return String(Math.round(v * 100) / 100); }, ns = propNodes();
       if (ownAny()) { props.hidden = true; return; }   // a format's own objects selected with the rest (CellDesigner's free texts): no row common to both
@@ -3287,8 +3349,8 @@ import { annotateItem } from './annotate.js';
     // uniprot:Q15831, hgnc:11389, chebi:CHEBI:15346, go:GO:0016573, mesh:D012345)
     var prefs, prefsKey, prefsRid, prefsFor, prefsNew, REF_DB, ID_DBS, ANN_DB, prefsOpen;   // prefsNew: [the item, the keys just added], shaded a moment where they landed   // prefsOpen: the whole list shown, not its first row and +N (kept from item to item until the page reloads)
     function __run62() {   // run at start, in order (__start)
-    prefs = props.querySelector('.m2-ed-prefs'); prefsKey = null; prefsRid = null; prefsFor = null; prefsOpen = false; prefsNew = null;
-    REF_DB = { pubmed: 'PubMed', doi: 'DOI', uniprot: 'UniProt', hgnc: 'HGNC', 'hgnc.symbol': 'HGNC symbol', chebi: 'ChEBI', go: 'GO', mesh: 'MeSH', ncbigene: 'NCBI Gene', 'entrez.gene': 'NCBI Gene', ensembl: 'Ensembl', refseq: 'RefSeq', 'pubchem.compound': 'PubChem', hmdb: 'HMDB', kegg: 'KEGG', 'kegg.compound': 'KEGG', reactome: 'Reactome', ec: 'EC', 'ec-code': 'EC', taxonomy: 'Taxonomy' };
+    prefs = props.querySelector('.m2-ed-prefs'); prefsKey = null; prefsRid = null; prefsFor = null; prefsOpen = false; prefsNew = null; findState = null; findSeq = 0; px = props.querySelector('.m2-ed-pxids'); pxAt = null; pxKey = null; pxList = null; pxSeq = 0;
+    REF_DB = { rhea: 'Rhea', pubmed: 'PubMed', doi: 'DOI', uniprot: 'UniProt', hgnc: 'HGNC', 'hgnc.symbol': 'HGNC symbol', chebi: 'ChEBI', go: 'GO', mesh: 'MeSH', ncbigene: 'NCBI Gene', 'entrez.gene': 'NCBI Gene', ensembl: 'Ensembl', refseq: 'RefSeq', 'pubchem.compound': 'PubChem', hmdb: 'HMDB', kegg: 'KEGG', 'kegg.compound': 'KEGG', reactome: 'Reactome', ec: 'EC', 'ec-code': 'EC', taxonomy: 'Taxonomy' };
     ID_DBS = { protein: ['hgnc.symbol', 'uniprot'], gene: ['hgnc.symbol'], molecule: ['chebi'], phenotype: ['go', 'mesh'], compartment: ['go', 'mesh'] };
     // each database: its key's id as checked (identifiers.org's patterns), what a plain value of it looks like, the form
     // said when one is not read
@@ -3302,11 +3364,17 @@ import { annotateItem } from './annotate.js';
       go: { ok: /^GO:\d{7}$/, plain: /^\d{7}$/, say: 'GO is seven digits, as GO:0016573' },
       mesh: { ok: /^[CD]\d{6,9}$/, plain: /^[CD]\d{6,9}$/i, say: 'MeSH is D or C and digits, as D012345' }
     };
+    px.querySelector('.m2-ed-pxgo').addEventListener('click', pxAdd);
+    px.querySelector('.m2-ed-pxfind').addEventListener('click', pxFind);
+    px.querySelector('.m2-ed-pxin').addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); e.stopPropagation(); pxAdd(); } else if (e.key === 'Escape') { e.stopPropagation(); pxClose(); V.view.focus({ preventScroll: true }); } });
+    px.addEventListener('click', pxClick);
+    px.querySelector('.m2-ed-pxfl').addEventListener('keydown', function (e) { if (e.key === 'Escape') { e.stopPropagation(); pxListClose(); } });
+    px.querySelector('.m2-ed-pxfl').addEventListener('change', function () { pickSync(px.querySelector('.m2-ed-pxfl')); });
     var pin = prefs.querySelector('.m2-ed-pin');
     var enterAt = 0, pressAt = 0;
-    ['.m2-ed-prefh', '.m2-ed-prefl', '.m2-ed-pfold'].forEach(function (q) { prefs.querySelector(q).addEventListener('pointerdown', function () { pressAt = Date.now(); }, true); });   // the + and the crosses
+    ['.m2-ed-prefh', '.m2-ed-prefl', '.m2-ed-pfold', '.m2-ed-pfind', '.m2-ed-pfrow'].forEach(function (q) { prefs.querySelector(q).addEventListener('pointerdown', function () { pressAt = Date.now(); }, true); });   // the + and the crosses; Find and its list (the box's text is a name, not added)
     pin.addEventListener('keydown', function (e) {
-      if (e.key === 'Escape') { pin.value = ''; refsClose(); }   // the row closed, nothing added (the panel's keys then blur it)
+      if (e.key === 'Escape') { if (findOn()) { findClose(); return; } pin.value = ''; refsClose(); }   // the row closed, nothing added (the panel's keys then blur it); a Find list open closed first
       else if (e.key === 'Enter' && !e.isComposing) { enterAt = Date.now(); e.preventDefault(); e.stopPropagation(); var R = annNow(); if (R && R.at === prefsFor) refsAdd(); }   // the panel's own Enter (leave the field) not run: the box keeps the cursor while something is left in it   // also when the box is as it was (a database chosen after a refusal)
     });
     pin.addEventListener('paste', function (e) {   // lines pasted kept apart (a text field would join them)
@@ -3323,12 +3391,16 @@ import { annotateItem } from './annotate.js';
       if (Date.now() - enterAt < 200) return;   // Enter has added it
       setTimeout(function () { var R2 = annNow(); if (document.activeElement !== pdb && Date.now() - pressAt > 500 && R2 && R2.at === at && at === prefsFor) refsAdd(); }, 0);   // not when a press on a row's cross or the + left the box: the press is done, the box kept
     });
-    prefs.querySelector('.m2-ed-padd').addEventListener('focusout', function () {   // clicked away from an empty row: closed
-      setTimeout(function () { var row = prefs.querySelector('.m2-ed-padd'); if (!row.contains(document.activeElement) && !pin.value.trim()) refsClose(); }, 0);
+    prefs.querySelector('.m2-ed-padd').addEventListener('focusout', function () {   // clicked away from an empty row: closed (not while Find's list is open: Search online's answers may send the person back to the box)
+      setTimeout(function () { var row = prefs.querySelector('.m2-ed-padd'); if (!row.contains(document.activeElement) && !pin.value.trim() && !findOn()) refsClose(); }, 0);
     });
     pdb.addEventListener('focus', function () { var R = annNow(); prefsFor = R ? R.at : null; });
     pdb.addEventListener('change', function () { pin.focus(); });   // back to the box: Enter adds what it holds as the database chosen
     prefs.querySelector('.m2-ed-pgo').addEventListener('click', refsAdd);
+    prefs.querySelector('.m2-ed-pfind').addEventListener('click', findRun);
+    prefs.querySelector('.m2-ed-pfl').addEventListener('click', findClick);
+    prefs.querySelector('.m2-ed-pfl').addEventListener('keydown', function (e) { if (e.key === 'Escape') { e.stopPropagation(); findClose(); } });
+    prefs.querySelector('.m2-ed-pfl').addEventListener('change', function () { pickSync(prefs.querySelector('.m2-ed-pfl')); });
     prefs.addEventListener('click', function (e) {
       if (e.target.closest && e.target.closest('.m2-ed-pplus')) { refsOpen(); return; }
       if (e.target.closest && e.target.closest('.m2-ed-pmore')) { prefsOpen = !prefsOpen; prefsKey = null; refsShow(); return; }
@@ -3346,12 +3418,190 @@ import { annotateItem } from './annotate.js';
       pdb.value = (R.kind && R.dbs.filter(function (d) { return has.indexOf(d) < 0; })[0]) || R.dbs[0];
       row.hidden = false; prefsFor = R.at; pin.focus();
     }
+    // ---------- Find (renderers/annotation/find.js, annotate.js findFor and findWrite) ----------
+    // Find beside Add, for identifiers: the box's text (empty: the element's label) looked up in the site's name
+    // tables. One sure answer is written at once as Annotate writes it, a line under the box saying so; several are a
+    // list in a light grey frame, each a tick box, Add writing those ticked (pickRow); a family's ticked under hasVersion;
+    // nothing: the start of the text searched. Each write one undo step; the tick also the n other (the format's twins: the
+    // same name and kind with no identifiers) ticked by default. findState: { at, res, same } of the list shown
+    // Not in the site's tables (nothing, or only names starting with the text): Search online, the kind's database named
+    // beside it (online.js; book viewer/annotating-processes-8 and 9), on every site; one press sends the name alone, up
+    // to five answers listed as Find's own (proteins ticked, chemicals clicked), the pick's notes line naming the database,
+    // its release and the day; no connection or not reached: the button says so. findState also { kind, name, onSay }
+    var findState, findSeq;   // set with prefs in its __run
+    // every Find list (an element's, Search online's, a process's Rhea): a tick box per candidate, its text the box's
+    // label (a click ticks, never writes; the identifier's link opens its page alone), Close and Add at the foot, Add
+    // the last, off until a box is ticked; the entries held and a lone candidate come ticked, so Add writes what is seen
+    function pickRow(i, body, cur, on) { return '<label class="m2-ed-pfr' + (cur ? ' m2-ed-pfcur' : '') + '" data-i="' + i + '"><input type="checkbox"' + (on ? ' checked' : '') + ' data-i="' + i + '"><span class="m2-ed-pfb">' + body + '</span></label>'; }
+    function pickFoot(n) { return '<div class="m2-ed-pffoot"><button type="button" class="m2-ui-text m2-ed-pfx">Close</button>' + (n ? '<button type="button" class="m2-ui-text m2-ed-pfgo">Add</button>' : '') + '</div>'; }
+    function pickSync(L) { var b = L.querySelector('.m2-ed-pfgo'); if (b) b.disabled = !L.querySelector('input[type="checkbox"][data-i]:checked'); }
+    function pickedRows(L, rows) { return Array.prototype.filter.call(L.querySelectorAll('input[type="checkbox"][data-i]'), function (c) { return c.checked; }).map(function (c) { return rows[+c.dataset.i]; }); }
+    function pickJoin(rows) { var u = function (k) { var o = []; rows.forEach(function (r) { (r.write[k] || []).forEach(function (x) { if (o.indexOf(x) < 0) o.push(x); }); }); return o; }; return { is: u('is'), encodedBy: u('encodedBy'), property: u('property') }; }
+    function findOn() { return !!findState; }
+    function findClose() { findState = null; var r = prefs.querySelector('.m2-ed-pfrow'); r.hidden = true; prefs.querySelector('.m2-ed-pfl').innerHTML = ''; }
+    function findSay(at, words) {   // one line under the box (case 1), no frame
+      findState = { at: at, said: true };
+      var r = prefs.querySelector('.m2-ed-pfrow'), L = prefs.querySelector('.m2-ed-pfl');
+      L.className = 'm2-ed-pfl m2-ed-pfsaid'; L.innerHTML = '<div class="m2-ui-note m2-ed-pfh">' + escHtml(words) + '</div>'; r.hidden = false;
+    }
+    function findRun() {
+      var R = annNow(), pf = propFmt();
+      if (!R || !R.kind || !pf || !pf.ids) return;
+      var text = prefs.querySelector('.m2-ed-pin').value.trim(), at = R.at, seq = ++findSeq;
+      findFor(pf.ids.items ? pf : null, R.id, text, warn).then(function (F) {
+        var R2 = annNow();
+        if (seq !== findSeq || !R2 || R2.at !== at) return;   // another item or another Find since
+        if (!F) { findSay(at, 'No match'); return; }
+        if (F.res.mode === 'sure') {
+          if (findWrite(pf, R.id, R.kind, R2.items, { sure: F.res.write }, [])) { prefsOpen = true; prefsKey = null; refsShow(); }
+          prefs.querySelector('.m2-ed-pin').value = '';
+          findSay(at, F.res.head);
+          return;
+        }
+        findState = { at: at, res: F.res, same: F.same || [], kind: R.kind, name: text || (F.item && F.item.label) || '', label: (F.item && F.item.label) || '', keys: (F.item && F.item.keys) || [] };
+        findDraw();
+      });
+    }
+    function findOff(res) { return !res.online && (res.mode === 'none' || res.typed); }   // the site's tables gave no candidate
+    function findAgain(res) { return findOff(res) || !!res.online && res.mode === 'none'; }   // Search online offered: also again after nothing found, the name edited in the box
+    function findOnlineRun() {
+      var S = findState, R = annNow(), b = prefs.querySelector('.m2-ed-pfong');
+      if (!S || !S.res || !findAgain(S.res) || !R || R.at !== S.at) return;
+      var seq = ++findSeq, name = prefs.querySelector('.m2-ed-pin').value.trim() || S.label;   // the box as it is at the press (corrected since Find), else the label
+      if (!name) return;
+      if (b) { b.disabled = true; b.textContent = 'Searching online'; }
+      findOnline(S.kind, name, S.keys).then(function (res) {
+        var R2 = annNow();
+        if (seq !== findSeq || !R2 || R2.at !== S.at || findState !== S) return;   // another item or another Find since
+        if (!res || res.mode === 'off') { S.onSay = res && res.offline ? 'Search online: no connection' : res && res.tables ? 'Search online: name tables not reached' : 'Search online: not reached'; findDraw(); return; }
+        findState = { at: S.at, res: res, same: S.same, kind: S.kind, name: name, label: S.label, keys: S.keys };
+        findDraw();
+      });
+    }
+    function findDraw() {
+      var S = findState, res = S.res, L = prefs.querySelector('.m2-ed-pfl'), esc = escHtml, ea = escAttr;
+      L.className = 'm2-ed-pfl';
+      var off = findOff(res), db = findAgain(res) && onlineDb(S.kind);
+      var h = '<div class="m2-ui-note m2-ed-pfh">' + esc(off ? (res.typed ? res.head.replace(/^No match/, "Not in the site's tables") : "Not in the site's tables") : res.head) + '</div>';
+      if (off && !res.rows.length && S.name) h += '<div class="m2-ui-note m2-ed-pfw">Names starting with "' + esc(S.name) + '": none</div>';
+      if (res.online && res.said) h += '<div class="m2-ui-note m2-ed-pfw">' + esc(res.said) + '</div>';
+      h += res.rows.map(function (r, i) {
+        var link = '<a class="m2-ed-pfa" href="' + ea(r.url) + '" target="_blank" rel="noopener noreferrer">' + esc(r.db + ' ' + r.val) + '</a>';
+        var body = '<span class="m2-ed-pfn">' + esc(r.name) + '</span>' + link + '<span class="m2-ui-note m2-ed-pfw">' + esc(r.note + (r.current ? ' · current' : '')) + '</span>';
+        return pickRow(i, body, r.current, r.current || res.rows.length === 1);
+      }).join('');
+      var R = annNow(), lab = R ? findName(R.id) : '';
+      if (S.same.length && res.rows.length) h += '<label class="m2-ed-pfalso"><input type="checkbox" checked class="m2-ed-pfboth"><span class="m2-ui-note">also the ' + S.same.length + ' other ' + esc(lab) + '</span></label>';
+      if (db) h += '<div class="m2-ed-pfon"><button type="button" class="m2-ui-text m2-ui-silent m2-ed-pfong" title="Send this name to ' + ea(db) + '">' + esc(S.onSay || 'Search online') + '</button><span class="m2-ui-note">' + esc(db) + '</span></div>';
+      h += pickFoot(res.rows.length);
+      L.innerHTML = h;
+      pickSync(L);
+      prefs.querySelector('.m2-ed-pfrow').hidden = false;
+    }
+    function findName(id) { var i = nodes2.findIndex(function (n) { return n.id === id; }); return i >= 0 ? String(nameNow(i) || '').replace(/\s+/g, ' ').trim() : ''; }
+    function findClick(e) {
+      var S = findState, t = e.target;
+      if (!S || !S.res) return;
+      if (t.closest('.m2-ed-pfa')) return;   // the identifier's page, opened by the link alone
+      if (t.closest('.m2-ed-pfx')) { findClose(); return; }
+      if (t.closest('.m2-ed-pfong')) { findOnlineRun(); return; }
+      var R = annNow(), pf = propFmt();
+      if (!R || R.at !== S.at || !pf || !pf.ids) { findClose(); return; }
+      var both = prefs.querySelector('.m2-ed-pfboth'), others = both && both.checked ? S.same : [], rows;
+      if (!t.closest('.m2-ed-pfgo')) return;   // a row's text ticks its box (its label), never writes
+      rows = pickedRows(prefs.querySelector('.m2-ed-pfl'), S.res.rows);
+      if (!rows.length) return;
+      if (rows.every(function (r) { return r.current; }) && rows.length === S.res.rows.filter(function (r) { return r.current; }).length && !others.length) { findClose(); return; }   // the entries it holds, no more: nothing to write
+      if (rows.length > 1 && S.res.mode !== 'family') rows = [{ write: pickJoin(rows) }];   // several of a list: all under is, as one pick
+      var done = findWrite(pf, R.id, R.kind, R.items, { rows: rows, online: S.res.online || null }, others);
+      findClose();
+      prefs.querySelector('.m2-ed-pin').value = '';
+      if (done) { prefsOpen = true; prefsKey = null; refsShow(); }
+    }
+    // ---------- a process's Identifiers (fmt.rxIds; renderers/annotation/process.js, annotate.js findProc) ----------
+    // Above References, on a process selected alone (its square or one of its lines): its Rhea reaction under
+    // bqbiol:is; not on a signalling step (a protein, gene, RNA or complex in or out: fmt.rxIds signal) holding none. + opens the row: a Rhea ID typed and Add, or Find: one sure reaction (an identified catalyst's own,
+    // as Annotate writes it) written at once, a line under the box saying so; several, or none from a catalyst, a list
+    // of the reactions the chemicals fit as tick boxes, Add writing those ticked in place of the Rhea reactions held, one undo step
+    var px, pxAt, pxKey, pxList, pxSeq;
+    function pxNow() {
+      var pf = propFmt();
+      if (props.hidden || shared.svSel || propNodes().length > 1 || !props.querySelector('.m2-ed-pboth').hidden || !pf || !pf.rxIds) return null;
+      var R = pf.rxIds.of();
+      return R && R.signal && !R.items.length ? null : R;   // a signalling step: no Rhea reaction to offer; one it holds stays shown
+    }
+    function rheaKey(v) { var m = /^(?:https?:\/\/\S*?rhea[:/])?(?:RHEA:)?(\d{4,6})$/i.exec(String(v).trim()); return m ? 'rhea:' + (+m[1]) : null; }
+    function pxShow() {
+      var R = pxNow();
+      px.hidden = !R;
+      if (!R) { pxKey = null; pxAt = null; pxList = null; return; }
+      if (R.id !== pxAt) { pxAt = R.id; px.querySelector('.m2-ed-pxin').value = ''; px.querySelector('.m2-ed-pxadd').hidden = true; pxListClose(); }
+      var key = R.id + '\u0000' + R.items.map(function (x) { return x.key + (x.own ? '' : '!'); }).join('\u0000');
+      if (key === pxKey) return;
+      pxKey = key;
+      px.querySelector('.m2-ed-pxh').innerHTML = '<tr><th colspan="2">Identifiers<button type="button" class="m2-ui-sign m2-ed-pxplus" title="Add identifiers" aria-label="Add identifiers">' + signPlus() + '</button></th></tr>';
+      px.querySelector('.m2-ed-pxl').innerHTML = R.items.map(function (x) {
+        var name = REF_DB[x.db] || x.db || 'Link';
+        return '<tr title="' + escAttr(name + ' ' + x.val + (x.own ? '' : ', kept as written')) + '"><th>' + escHtml(name) + '</th><td><span class="m2-ed-ppic"><span class="m2-ed-ppicname">' + escHtml(x.val) + '</span>' +
+          (x.own ? '<button type="button" class="m2-ui-close m2-ed-pxx" data-key="' + escAttr(x.key) + '" title="Remove ' + escAttr(name + ' ' + x.val) + '" aria-label="Remove">' + signX() + '</button>' : '') + '</span></td></tr>';
+      }).join('');
+    }
+    function pxListClose() { pxList = null; px.querySelector('.m2-ed-pxfrow').hidden = true; px.querySelector('.m2-ed-pxfl').innerHTML = ''; }
+    function pxClose() { px.querySelector('.m2-ed-pxadd').hidden = true; pxListClose(); }
+    function pxSay(words) { var L = px.querySelector('.m2-ed-pxfl'); L.className = 'm2-ed-pfl m2-ed-pxfl m2-ed-pfsaid'; L.innerHTML = '<div class="m2-ui-note m2-ed-pfh">' + escHtml(words) + '</div>'; px.querySelector('.m2-ed-pxfrow').hidden = false; }
+    function pxAdd() {
+      var R = pxNow(), pf = propFmt(), f = px.querySelector('.m2-ed-pxin'), v = f.value.trim();
+      if (!R || !v) return;
+      var k = rheaKey(v);
+      if (!k) { warn('A Rhea ID is digits, as 15653 or RHEA:15653.'); return; }
+      if (pf.rxIds.set(R.id, [k], [])) { f.value = ''; pxListClose(); }
+    }
+    function pxFind() {
+      var R = pxNow(), pf = propFmt();
+      if (!R || !pf) return;
+      var at = R.id, seq = ++pxSeq, have = R.items.map(function (x) { return x.key; });
+      findProc(pf, R.id, have, warn).then(function (F) {
+        var R2 = pxNow();
+        if (seq !== pxSeq || !R2 || R2.id !== at) return;
+        if (!F) { pxSay('No match'); return; }
+        if (F.mode === 'sure') { pf.rxIds.set(at, F.write.is, []); pxSay(F.head); return; }
+        if (F.mode === 'none') { pxSay(F.head); return; }
+        pxList = { at: at, res: F };
+        var L = px.querySelector('.m2-ed-pxfl');
+        L.className = 'm2-ed-pfl m2-ed-pxfl';
+        L.innerHTML = '<div class="m2-ui-note m2-ed-pfh">' + escHtml(F.head) + '</div>' + F.rows.map(function (r, i) {
+          var link = '<a class="m2-ed-pfa" href="' + escAttr(r.url) + '" target="_blank" rel="noopener noreferrer">Rhea ' + escHtml(r.id) + '</a>';
+          return pickRow(i, '<span class="m2-ed-pfn">' + escHtml(r.eq) + '</span>' + link + '<span class="m2-ui-note m2-ed-pfw">' + escHtml(r.note + (r.current ? ' · current' : '')) + '</span>', r.current, r.current || F.rows.length === 1);
+        }).join('') + pickFoot(F.rows.length);
+        pickSync(L);
+        px.querySelector('.m2-ed-pxfrow').hidden = false;
+      });
+    }
+    function pxClick(e) {
+      var t = e.target, R = pxNow(), pf = propFmt();
+      if (!t.closest || !R) return;
+      if (t.closest('.m2-ed-pxplus')) { px.querySelector('.m2-ed-pxadd').hidden = false; px.querySelector('.m2-ed-pxin').focus(); return; }
+      var x = t.closest('.m2-ed-pxx');
+      if (x) { pf.rxIds.set(R.id, [], [x.dataset.key]); return; }
+      if (t.closest('.m2-ed-pfa')) return;   // the reaction's page, opened by the link alone
+      if (t.closest('.m2-ed-pfx')) { pxListClose(); return; }
+      if (!t.closest('.m2-ed-pfgo') || !pxList || pxList.at !== R.id) return;   // a row's text ticks its box (its label), never writes
+      var ws = pickedRows(px.querySelector('.m2-ed-pxfl'), pxList.res.rows);
+      if (!ws.length) return;
+      pxListClose();
+      var put = ws.map(function (w) { return 'rhea:' + w.id; });   // the reactions ticked are what it holds after Add
+      var del = R.items.filter(function (y) { return y.own && /^rhea:/i.test(y.key) && put.indexOf('rhea:' + (+y.key.split(':')[1])) < 0; }).map(function (y) { return y.key; });
+      put = put.filter(function (k) { return !R.items.some(function (y) { return y.key.toLowerCase() === k; }); });
+      if (!put.length && !del.length) return;   // the reactions it holds, ticked as they were: nothing to write
+      if (pf.rxIds.set(R.id, put, del)) px.querySelector('.m2-ed-pxin').value = '';
+    }
     function refsClose() { var row = prefs.querySelector('.m2-ed-padd'); if (row.contains(document.activeElement)) V.view.focus({ preventScroll: true }); row.hidden = true; }   // the map's keys back, none left in a hidden field
     // the selection's references or identifiers, with what the box takes for it (dbs, in the order a plain value is read)
     function annNow() {
       var pf = propFmt(), R = pf && pf.refs ? pf.refs.of() : null, api = R && pf.refs, dbs = ['pubmed', 'doi'];
       if (!R && pf && pf.ids) { R = pf.ids.of(); api = pf.ids; dbs = R && ID_DBS[R.kind]; }
       if (!R || !dbs) return null;
+      if (!R.kind && pf.rxIds) R.items = R.items.filter(function (x) { return !(x.q === 'bqbiol:is' && /^rhea:/i.test(x.key || '')); });   // a process's Rhea reaction: shown under its Identifiers, not twice
       R.api = api; R.dbs = dbs; R.at = (R.kind || 'refs') + '\u0000' + R.id;
       if (R.kind) R.items.forEach(function (x) { x.own = idOwn(x.q, x.db ? x.key : ''); });   // a link with no db:id key is shown, not taken out
       return R;
@@ -3435,14 +3685,18 @@ import { annotateItem } from './annotate.js';
     function refsShow() {
       var R = !props.hidden && !shared.svSel && propNodes().length <= 1 && props.querySelector('.m2-ed-pboth').hidden ? annNow() : null;   // an icon's rows: none
       prefs.hidden = !R;
-      if (!R) { prefsKey = null; return; }
+      if (!R) { prefsKey = null; if (findState) findClose(); return; }
       var pin = prefs.querySelector('.m2-ed-pin');
-      if (R.at !== prefsRid) {   // another item: the box starts empty, saying what it takes
-        pin.value = ''; prefsRid = R.at; refsClose();
+      if (R.at !== prefsRid) {   // another item: the box starts empty, saying what it takes; a Find list closed
+        pin.value = ''; prefsRid = R.at; refsClose(); findClose();
+        prefs.querySelector('.m2-ed-pfind').hidden = !R.kind;   // Find: identifiers only (a name looked up), never references
+        var fi = prefs.querySelector('.m2-ed-pfinfo');   // its circled i: the tables' releases (annotate.js tablesDates)
+        fi.hidden = !R.kind;
+        if (R.kind && !fi.dataset.read) tablesDates().then(function (t) { fi.dataset.info = t || 'The name tables were not reached.'; if (t) fi.dataset.read = '1'; });
         var pdb = prefs.querySelector('.m2-ed-pdb');   // the item's databases, the first chosen (notes/annotation-editing.md, The database list)
         pdb.innerHTML = R.dbs.map(function (d) { return '<option value="' + d + '">' + escHtml(REF_DB[d]) + '</option>'; }).join('');
         pdb.value = R.dbs[0]; pdb.disabled = R.dbs.length < 2;
-        pin.placeholder = 'IDs or links'; pin.setAttribute('aria-label', 'IDs or links to add');
+        pin.placeholder = R.kind ? 'ID or name' : 'IDs or links'; pin.setAttribute('aria-label', R.kind ? 'IDs or links to add, or a name to find' : 'IDs or links to add');
       }
       var key = prefsOpen + '\u0000' + R.at + '\u0000' + R.title + '\u0000' + R.items.map(function (x) { return x.key + '\u0001' + x.q + (x.own ? '' : '!'); }).join('\u0000');
       if (key === prefsKey) return;
@@ -3829,7 +4083,7 @@ import { annotateItem } from './annotate.js';
           var w = /\swidth="([\d.]+)(?:px)?"/.exec(a), h = /\sheight="([\d.]+)(?:px)?"/.exec(a), vb = /\sviewBox="\s*[-\d.e]+[\s,]+[-\d.e]+[\s,]+([\d.e]+)[\s,]+([\d.e]+)/i.exec(a);
           if (w && h && +w[1] > 0 && +h[1] > 0) return Promise.resolve([+w[1], +h[1]]);
           if (vb && +vb[1] > 0 && +vb[2] > 0) return Promise.resolve([+vb[1], +vb[2]]);
-        } catch (e) {}
+        } catch (e) { failed("create.js picDims", e); }
       }
       return new Promise(function (res) { var im = new Image(); im.onload = function () { res(im.naturalWidth > 0 && im.naturalHeight > 0 ? [im.naturalWidth, im.naturalHeight] : null); }; im.onerror = function () { res(null); }; im.src = src; });
     }
@@ -3871,9 +4125,10 @@ import { annotateItem } from './annotate.js';
       }
       var kc = cm === 'custom' && !!k;   // Colours: Custom, the look kept
       if (kc) ['fill', 'line', 'width'].forEach(function (q) { if (q in k) D[q] = k[q]; });
-      else if (cm === 'default') { D.fill = sbJs.fillFor(u != null ? 'biological activity' : cls, u != null ? u : ACT_UNIT[kind0]); D.line = null; D.fallback = true; }
+      else if (isScheme(cm)) { D.fill = sbFill(cm, u != null ? 'biological activity' : cls, u != null ? u : ACT_UNIT[kind0]); D.line = null; D.fallback = true; }
       else if (cm === 'none') { D.fill = null; D.line = null; D.fallback = false; }
       else if (cm === 'confetti' && cls !== 'compartment' && sbJs.fillFor(u != null ? 'biological activity' : cls, u != null ? u : ACT_UNIT[kind0])) { D.fill = confettiFill(srcEd()); D.line = null; D.fallback = false; }   // entities only: FILL has none for processes, gates and empty sets
+      else if (cm === 'confetti' && /^(process|omitted process|uncertain process|association|dissociation|and|or|not)$/.test(cls)) D.line = confettiLine(confettiHues(srcEd())).toUpperCase();   // a process or logic gate white, its outline a line colour of its own (sbcreate.js sbConfLine)
       // a metabolite's activity is placed square, as tall as the others, in either view (in the reduced
       // notation view a circle 40 by 40, not an 80 by 40 stadium; in the SBGN view a square, its palette sign
       // still a rectangle)
@@ -3918,4 +4173,4 @@ import { annotateItem } from './annotate.js';
     function stdLetters() { return Math.round(sbJs.GATE_FONT * stdScale() * 2) / 2; }
 
     export function __start() { __run1(); __run2(); __run3(); __run4(); __run5(); __run6(); __run7(); __run9(); __run10(); __run11(); __run12(); __run14(); __run15(); __run16(); __run20(); __run21(); __run22(); __run23(); __run24(); __run25(); __run26(); __run27(); __run28(); __run29(); __run31(); __run32(); __run33(); __run34(); __run35(); __run36(); __run37(); __run38(); __run63(); __run64(); __run65(); __run39(); __run40(); __run41(); __run42(); __run43(); __run44(); __run47(); __run48(); __run50(); __run51(); __run52(); __run54(); __run55(); __run56(); __run57(); __run58(); __run61(); __run62(); }   // the part's statements, in their order
-    export { afUnitAt, foldName, limitOn, countOff, multiOk, picChoose, picDims, picFitBox, sitesRow, sitesKept, sitesKeep, noteSays, ARCS, annItem, origAll, cardPress, idOwn, pmap, colsPick, confettiFill, confettiHues, confettiLine, confettiOne, confettiPick, confettiSquares, ddOpen, DEF_KEY, defOf, defsKept, EXTRA, field, freeId, hasMulti, hex, HUB_KINDS, hybOn, iconKeep, iconSpread, innermost, isMade, joinDo, joinPack, joinPlan, keepLook, keepMapChoice, keepSel, link, linkDown, linkEnd, linkMove, linkPaint, linkUp, lookKey, looksKept, mapCols, moveSays, nameAt, nameOf, pal, PAL_KEY, palBlocks, palDid, palDown, palDrop, palId, palShow, palSigns, palSignsEl, palStore, palStyle, palTake, palUp, placedAt, pNow, propFmt, propNode, propNodes, propRows, props, setSize, sizable, SS, stdLetters, stdScale, styleRow, SV, svAddTo, svAt, svClash, svDelete, svDown, svHold, svIcons, svIconsOn, svIdx, svList, svMarks, svOnly, svParts, svPt, svQ, svR, svSettle, svTwin, svVar, tagTurnT, termScaled, termsFix, textsOf, tool, typeIn, UI };
+    export { isScheme, schemeRole, sbFill, SCHEME_MORE, afUnitAt, foldName, limitOn, countOff, multiOk, picChoose, picDims, picFitBox, sitesRow, sitesKept, sitesKeep, noteSays, ARCS, annItem, origAll, cardPress, idOwn, pmap, colsPick, confettiFill, confettiHues, confettiLine, confettiOne, confettiPick, confettiSquares, ddOpen, DEF_KEY, defOf, defsKept, EXTRA, field, freeId, hasMulti, hex, HUB_KINDS, hybOn, iconKeep, iconSpread, innermost, isMade, joinDo, joinPack, joinPlan, packRound, keepLook, keepMapChoice, keepSel, link, linkDown, linkEnd, linkMove, linkPaint, linkUp, lookKey, looksKept, mapCols, moveSays, nameAt, nameOf, pal, PAL_KEY, palBlocks, palDid, palDown, palDrop, palId, palShow, palSigns, palSignsEl, palStore, palStyle, palTake, palUp, placedAt, pNow, propFmt, propNode, propNodes, propRows, props, setSize, sizable, SS, stdLetters, stdScale, styleRow, SV, svAddTo, svAt, svClash, svDelete, svDown, svHold, svIcons, svIconsOn, svIdx, svList, svMarks, svOnly, svParts, svPt, svQ, svR, svSettle, svTwin, svVar, tagTurnT, termScaled, termsFix, textsOf, tool, typeIn, UI };

@@ -4,6 +4,8 @@ import { bx, dropCopies, picOff, toPic } from './live.js';
 import { glyphMid } from './geometry.js';
 import { cdBreaks, cdSitesOk, cdSitesOn, cdSitesSet, cdBgItems, cdCardDown, cdCheck, cdClsOf, cdDragGate, cdFeat, cdFront, cdGateOf, cdHow, cdLineAt, cdLineKind, cdLink, cdLinkMarks, cdLiveEnds, cdMoveSays, cdNameOf, cdOnLine, cdPal, cdRename, cdRole, cdSsTyped, cdStartOk, cdSvDelete, cdSvFar, cdSvList, cdSvMove, cdSvOpen } from './cdcreate.js';
 
+// a failure handled here noted where tests read it (self.__failures; release/empty-handlers.js)
+function failed(where, e) { var l = self.__failures || (self.__failures = []); if (l.length < 500) l.push({ where: where, at: Date.now(), what: String(e && e.message ? (e.name || 'Error') + ': ' + e.message : e).slice(0, 300) }); }
     // ---------- the CellDesigner part (editor/src/celldesigner.js) ----------
     // A CellDesigner map edited in CellDesigner's own model: the GraphML renderers/converter/cd_edit.js makes of it, the
     // moves written back into the CellDesigner text by it, the map drawn by cdrender.js (both in JavaScript, their output
@@ -70,7 +72,7 @@ import { cdBreaks, cdSitesOk, cdSitesOn, cdSitesSet, cdBgItems, cdCardDown, cdCh
       // cd_make, the writer of what the palette makes (cdcreate.js), last: it reads both. Not loaded, the maps are drawn and
       // moved as before and only the palette stays away (cdPal)
       cdp = (window.cdrender ? Promise.resolve() : script('cdrender')).then(function () { return window.cd_edit ? null : script('cd_edit'); })
-        .then(function () { return window.cd_make ? null : script('cd_make').catch(function () {}); })
+        .then(function () { return window.cd_make ? null : script('cd_make').catch(function (e) { failed("celldesigner.js cdpy", e); }); })
         .then(function () { cdJs = window.cd_edit; cdMk = window.cd_make || null; if (cdMk) cdCheck(); return cdJs; });
       cdp.catch(function (e) { cdp = null; if (on || !warming) warn('Part of the editor did not load (CellDesigner renderer). Reload the page.'); console.warn(e); });
       return cdp;
@@ -189,12 +191,13 @@ import { cdBreaks, cdSitesOk, cdSitesOn, cdSitesSet, cdBgItems, cdCardDown, cdCh
       if (old) Object.keys(old).forEach(function (i) { if (!out[i]) { var g = gN[nodes2[i].id]; if (g) g.removeAttribute('transform'); } });
       if (!any) return;
       shared.liveG = out; shared.live = shared.live || new Set();
+      var linesAt = new Map();   // each glyph's lines in their order, read once (a select-all moves every glyph: a scan of every line per glyph)
+      edges2.forEach(function (e, k) { [e.s, e.t].forEach(function (n, j) { if (n == null || (j && e.t === e.s)) return; var l = linesAt.get(n); if (l) l.push(k); else linesAt.set(n, [k]); }); });
       Object.keys(out).forEach(function (i) {
         var o2 = out[i], c0 = toPic(o2[4]), g = gN[nodes2[i].id];   // moved with its middle and turned with its segment (about its middle on the picture)
         if (g) g.setAttribute('transform', 'translate(' + f1(c0[0] + o2[0]) + ' ' + f1(c0[1] + o2[1]) + ') rotate(' + f1(o2[2] * 180 / Math.PI) + ') translate(' + f1(-c0[0]) + ' ' + f1(-c0[1]) + ')');
-        edges2.forEach(function (e, k) {
-          if (e.s !== +i && e.t !== +i) return;
-          var gs = gE[e.id]; if (gs) gs.forEach(function (x) { x.style.display = 'none'; });
+        (linesAt.get(+i) || []).forEach(function (k) {
+          var gs = gE[edges2[k].id]; if (gs) gs.forEach(function (x) { x.style.display = 'none'; });
           shared.live.add(k);
         });
       });
@@ -357,7 +360,7 @@ import { cdBreaks, cdSitesOk, cdSitesOn, cdSitesSet, cdBgItems, cdCardDown, cdCh
           if (old.indexOf('blob:') === 0) setTimeout(function () { URL.revokeObjectURL(old); }, 1000);
         };
         i.src = url;
-      }).catch(function () {});
+      }).catch(function (e) { failed("celldesigner.js plainCanvas", e); });
     }
     // the CellDesigner side loaded in the background in the first idle moment after the page has shown a CellDesigner map
     // where the Edit tab is (its scripts, so opening for editing does not wait on them)
@@ -467,7 +470,8 @@ import { cdBreaks, cdSitesOk, cdSitesOn, cdSitesSet, cdBgItems, cdCardDown, cdCh
       if (q[2] !== shared.text && !drag) {   // the same map, its new bend points (a glyph moved) now its own
         var ids = shared.selN.map(function (i) { return nodes2[i].id; }), np = points.length;
         setText(q[2]); parse();
-        shared.selN = ids.map(function (id) { return nodes2.findIndex(function (n) { return n.id === id; }); }).filter(function (i) { return i >= 0; });
+        var at = new Map(); nodes2.forEach(function (n, j) { if (!at.has(n.id)) at.set(n.id, j); });   // the first glyph of each id, as findIndex finds it, read once
+        shared.selN = ids.map(function (id) { return at.has(id) ? at.get(id) : -1; }).filter(function (i) { return i >= 0; });
         if (points.length !== np) { shared.selP = []; shared.selE = []; }
       }
       return [q[0], []];

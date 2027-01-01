@@ -5,6 +5,8 @@ import { sbJs, sbScript, sbpy } from './engines.js';
 import { sbJoinEnds } from './sbjoin.js';
 import RF from '../../renderers/converter/refusals.js';   // the editor's words for a file it does not open, shared with the test files' runner
 
+// a failure handled here noted where tests read it (self.__failures; release/empty-handlers.js)
+function failed(where, e) { var l = self.__failures || (self.__failures = []); if (l.length < 500) l.push({ where: where, at: Date.now(), what: String(e && e.message ? (e.name || 'Error') + ': ' + e.message : e).slice(0, 300) }); }
     // ---------- the SBGN-ML part (editor/src/sbgn.js) ----------
     // An SBGN-ML map edited as the GraphML the converter makes of it (as a GraphML map, layout only):
     // the build keeps that GraphML (atlas-data/<id>.graphml, the entry's editBase), renderers/converter/sbgn_edit.js
@@ -54,9 +56,10 @@ import RF from '../../renderers/converter/refusals.js';   // the editor's words 
     // drawn (an Entity Relationship map) is refused with what was left out; an empty map is taken
     // An SBML text is read by sbml_read (loaded after sbgnml_read, which it uses), its GraphML the converter's of it
     var ownMemo, readerP, sbmlP;
+    function hasIcons(t) { return /class\s*=\s*["'](?:state variable|unit of information)["']/.test(t); }   // a state variable or a unit of information in the file
     function sbReader(t) {
       var sbml = isSbml(t);
-      if (madeHere(t) || (sbml ? window.sbml_read && window.sbml_first : window.sbgnml_read)) return Promise.resolve();
+      if ((madeHere(t) && !hasIcons(t)) || (sbml ? window.sbml_read && window.sbml_first : window.sbgnml_read)) return Promise.resolve();   // a map made here with state variables or units still needs it: sbgn_edit.graphml takes their places and sizes from it, else every one at the map's width and a unit at its copy's place
       readerP = readerP || sbScript('sbgnml_read');
       readerP.catch(function () { readerP = null; });
       if (!sbml) return readerP;
@@ -97,10 +100,10 @@ import RF from '../../renderers/converter/refusals.js';   // the editor's words 
     // what opening a text makes (open, below): its GraphML, the file with the opening's fixes, the moves written back once
     var openMemo;
     function opening(t, g0, off) {   // off: made in the read-ahead, its longest steps in the worker where it can (sbOff)
-      var t0 = t, members = [];
-      return sbpy().then(function () { return isSbml(t) ? sbReader(t) : null; }).then(function () {
+      var t0 = t, members = [], early = null;
+      return sbpy().then(function () { early = sbPicsRead(t); return isSbml(t) || hasIcons(t) ? sbReader(t) : null; }).then(function () {   // early: the file's images asked for at once, beside its reading and conversion
         var t1 = sbLaid(t), via = off && isSb(t1) && sbJs && sbJs.membersOut ? sbOff() : null;   // a first layout for a model with none
-        var here = function () { var mo = { text: t1, said: [] }; try { if (sbJs && sbJs.membersOut) mo = sbJs.membersOut(t1); } catch (e) {} return mo; };   // lines at complex members put right (membersOut); a file it cannot read as it is
+        var here = function () { var mo = { text: t1, said: [] }; try { if (sbJs && sbJs.membersOut) mo = sbJs.membersOut(t1); } catch (e) { failed("sbgn.js here", e); } return mo; };   // lines at complex members put right (membersOut); a file it cannot read as it is
         return via ? via('membersOut', [t1]).then(null, here) : here();
       }).then(function (mo) {
         members = mo.said;
@@ -114,9 +117,18 @@ import RF from '../../renderers/converter/refusals.js';   // the editor's words 
         return (via ? openedOff(via, t, g1).then(null, function () { return opened(t, g1); }) : opened(t, g1)).then(function (r) {
           var sb1 = { base: r.t, g0: g1 };
           var said = members.length ? sbJs.membersSaid(members) : null;
-          return { g: r.g, t: r.t, t0: t0, said: said, redraw: !!members.length, own: { sb: sb1, sbLast: [r.g, r.w, sb1] } };   // sbLast kept for src()
+          return Promise.resolve(early).then(function () { return sbPicsRead(r.t); }).then(function () {   // those the conversion added, read after the first ones (a name already read is not read again); its images read before the editor's first drawing, as drawOwn's (else drawn once as plain shapes, then again with them)
+            return { g: r.g, t: r.t, t0: t0, said: said, redraw: !!members.length, own: { sb: sb1, sbLast: [r.g, r.w, sb1] } };   // sbLast kept for src()
+          });
         });
       });
+    }
+    // the images an SBGN-ML text names, read into the page's image cache (celldesigner.js picsRead); never refused: a name
+    // not found is drawn as its shape and said by drawing.js
+    function sbPicsRead(t) {
+      var L = isSb(t) ? sbImages(t) : [], P = shared.pics;
+      if (!L.length || !P) return Promise.resolve();
+      return P.read(L.map(function (q) { return q.href; })).catch(function (e) { failed("sbgn.js sbPicsRead", e); });
     }
     // the opening's own steps on the GraphML it opens on (g1): { t: the file with its fixes, g: its GraphML, w: the moves
     // written back once }. opened makes them here; openedOff the same steps in the worker, kept step for step the same
@@ -168,7 +180,7 @@ import RF from '../../renderers/converter/refusals.js';   // the editor's words 
       offNo = true;
       var w = offW, c = offCalls || {};
       offW = null; offCalls = {};
-      if (w) try { w.terminate(); } catch (e) {}
+      if (w) try { w.terminate(); } catch (e) { failed("sbgn.js offDown", e); }
       Object.keys(c).forEach(function (k) { c[k][1]('worker failed'); });
     }
     // the read-ahead's GraphML of an SBGN-ML text made in the worker (core.js readyOf); null: made on the page
@@ -230,6 +242,16 @@ import RF from '../../renderers/converter/refusals.js';   // the editor's words 
       setText(sbPlaced = t2);
       return was;
     }
+    // the line ends that the file written is read back with at a glyph's centre (sbgn_edit endsRead: a glyph moved or
+    // resized brings a line's other end within 1.5 of the line toward the centre) set there in the GraphML too, so the
+    // editor draws the line as the map viewed or opened again draws it; true when one was set
+    function sbEnds() {
+      if (!sbJs || !sbJs.endsRead) return false;
+      var t3; try { t3 = sbJs.endsRead(src(), shared.text); } catch (e) { return false; }
+      if (t3 === shared.text) return false;
+      setText(t3);
+      return true;
+    }
     var sbK, GEO;
     function __run6() {   // run at start, in order (__start)
     sbK = { sb: null };
@@ -256,6 +278,7 @@ import RF from '../../renderers/converter/refusals.js';   // the editor's words 
         if (folMemo && folMemo[0] === f && folMemo[1] === shared.text) M = {};   // read once per change: the same file and GraphML follow already
         else { try { M = sbJs.follow(f, shared.text); } catch (e) { M = {}; } }
         if (Object.keys(M).length) { setText(sbJs.setPropsAll(shared.text, M)); sbRead(); if (sbK.bad) return sbK.kind; }
+        if (!(folMemo && folMemo[0] === src() && folMemo[1] === shared.text) && sbEnds()) { sbRead(); if (sbK.bad) return sbK.kind; }
         folMemo = [src(), shared.text];
       }
       iconsSettle(how);   // a paint (no how): only a map opened noted
@@ -302,6 +325,7 @@ import RF from '../../renderers/converter/refusals.js';   // the editor's words 
     function sbFollow() {   // after a move (changed()): a file the move turned, seen at a paint, followed now
       if (!shared.sb || !sbJs || drag || sbK.sb !== shared.sb) return;
       if (sbPlace()) { parse(); shared.dirty = true; render(); paint(); }   // a line moved: its cardinality with it
+      if (sbEnds()) { parse(); shared.dirty = true; render(); paint(); }   // a glyph moved: a line's far end now read at its glyph's centre
       sbKind();
       if (sbK.bad || sbK.g == null || sbK.g === sbK.af || sbK.failed === shared.text.replace(GEO, '')) return;   // a failed rebuild: not again after every move
       parse(); shared.selP = []; shared.selE = []; shared.dirty = true; render(); paint();   // the GraphML made again: its lines in another order
@@ -371,7 +395,7 @@ import RF from '../../renderers/converter/refusals.js';   // the editor's words 
     function sitesOn() {
       if (!sitesOk()) return false;
       var s = srcEd();
-      if (!sitesMemo || sitesMemo[0] !== s) { var st = { drawn: false, hidden: false }, ch = {}; try { st = sbJs.sitesState(s); ch = sbJs.choices(s); } catch (e) {} sitesMemo = [s, st, ch]; }
+      if (!sitesMemo || sitesMemo[0] !== s) { var st = { drawn: false, hidden: false }, ch = {}; try { st = sbJs.sitesState(s); ch = sbJs.choices(s); } catch (e) { failed("sbgn.js sitesOn", e); } sitesMemo = [s, st, ch]; }
       var S = sitesMemo[1], C = sitesMemo[2];
       return S.drawn || (!S.hidden && (C.sites != null ? C.sites === true : sitesNew()));   // a file with no choice: Settings' New maps
     }
@@ -431,7 +455,7 @@ import RF from '../../renderers/converter/refusals.js';   // the editor's words 
       }).catch(function (err) { warn('Not changed (' + (err && err.message || err) + ').'); return false; });
     }
     function sbFormat() {
-      return { name: 'sb', load: yr, engineCd: false, now: sbFile, nowEd: sbNow, ownFrame: false, live: function () { return liveY; }, mainLines: false, afView: true, sbgnLook: true, stacks: true, insets: true, get fileType() { return shared.sb && isSbml(shared.sb.base) ? { description: 'SBML', accept: { 'application/xml': ['.sbml', '.xml'] } } : { description: 'SBGN-ML', accept: { 'application/xml': ['.sbgn', '.nwt'] } }; }, stackComp: function (t, id) { return sbJs && sbJs.stack ? sbJs.stack(t, id) : t; }, square: function () { return null; }, beside: function () { return null; },
+      return { name: 'sb', load: yr, engineCd: false, snapJoined: true, now: sbFile, nowEd: sbNow, ownFrame: false, live: function () { return liveY; }, mainLines: false, afView: true, sbgnLook: true, stacks: true, insets: true, get fileType() { return shared.sb && isSbml(shared.sb.base) ? { description: 'SBML', accept: { 'application/xml': ['.sbml', '.xml'] } } : { description: 'SBGN-ML', accept: { 'application/xml': ['.sbgn', '.nwt'] } }; }, stackComp: function (t, id) { return sbJs && sbJs.stack ? sbJs.stack(t, id) : t; }, square: function () { return null; }, beside: function () { return null; },
         mapItems: stdItems,   // empty map space's items of its own (core.js m2EditMapItems): Standard sizes
         ports: sbNow,   // the file whose ports give a process's in and out sides (sbgn_edit revSides), for Put on line as for Make reversible
         beads: onSbgnml,
@@ -476,7 +500,7 @@ import RF from '../../renderers/converter/refusals.js';   // the editor's words 
         // leaving, the text kept with its GraphML, so it is reopened on the very GraphML it was left with (keeper)
         ahead: { load: sbpy, path: function (m) { return m.editPath; }, base: sbBase, graphml: sbGraphml, graphmlOff: sbGraphmlOff, sbgn: true,
           slow: function (m) { return !!m.layoutOnly || !!offNo || typeof Worker === 'undefined'; },   // read ahead only after 2 s still (core.js aheadSoon): an SBML map (its reading made on the page), or no worker
-          open: function (t, g0) { var p = opening(t, g0, true); p.catch(function () {}); openMemo = { t: t, g0: g0, p: p }; },   // the opening made in an idle moment (core.js drawAhead), its longest steps in the worker
+          open: function (t, g0) { var p = opening(t, g0, true); p.catch(function (e) { failed("sbgn.js open", e); }); openMemo = { t: t, g0: g0, p: p }; },   // the opening made in an idle moment (core.js drawAhead), its longest steps in the worker
           keeper: function () { var g0 = shared.sb && shared.sb.g0; return function (t, g) { openMemo = null; sbRemember(t, g, g0); return null; }; } },   // an opening made ahead before the leaving is let go: reopened on the GraphML left with
         kind: function (n) { var c = sbClasses()[n.id]; return c ? c.replace(/ multimer$/, '') : null; },   // a glyph's class, a multimer with its plain kind
         lineKind: function (e) { return sbArcClasses()[e.id] || null; },   // an arc's class
@@ -545,4 +569,4 @@ import RF from '../../renderers/converter/refusals.js';   // the editor's words 
     // what sbgn_edit is given on an SBGN-ML map: its new state variables and units made at the box the file will hold
     // (opt.file), where a GraphML map's take the map's shared size
     function sbO() { return onSbgnml() ? { file: true } : undefined; }
-    export { sbImages, sbImagesNow, sbNow, sbUpAuto, GEO, NEW_ID, emptyBase, isSb, madeHere, sbKind, sbMap, sbFormat, sbClasses, sbOwnKind, sbOwnEntry, sbO };
+    export { sbImages, sbImagesNow, sbNow, sbUpAuto, GEO, NEW_ID, emptyBase, isSb, madeHere, sbKind, sbMap, sbFormat, sbClasses, sbArcClasses, sbOwnKind, sbOwnEntry, sbO };

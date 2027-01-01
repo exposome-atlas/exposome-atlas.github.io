@@ -34,6 +34,16 @@
     var w = Math.max.apply(null, texts.filter(function (t) { return len(t) <= SV_SHORT; }).map(need).concat([18]));
     return text == null || len(text) <= SV_SHORT ? w : Math.max(w, need(text));
   }
+  // a state variable's width on an SBGN-ML map at 18 high, text 10 (a new one, Standard sizes): one width for every
+  // text of up to SV_ONE characters (a variable's values alike, as active and inactive), SV_SIDE beside the text on
+  // each side, at least a circle; a longer text its own
+  var SV_ONE = 8, SV_SIDE = 7;
+  function svWidth(texts, text) {
+    var len = function (t) { return Array.from(t).length; };
+    var need = function (t) { var w = 0; Array.from(t).forEach(function (ch) { var c = ch.codePointAt(0); w += c >= 32 && c < 127 ? HELV[c - 32] : 556; }); return Math.max(18, Math.ceil(w / 100 + 2 * SV_SIDE)); };
+    var w = Math.max.apply(null, texts.filter(function (t) { return len(t) <= SV_ONE; }).map(need).concat([18]));
+    return text == null || len(text) <= SV_ONE ? w : Math.max(w, need(text));
+  }
   function DP(opt) { return (opt && opt.DOMParser) || root.DOMParser; }
   function kids(el, name) { var out = []; for (var c = el.firstChild; c; c = c.nextSibling) if (c.nodeType === 1 && (!name || c.localName === name)) out.push(c); return out; }
   function kid(el, name) { return kids(el, name)[0] || null; }
@@ -868,6 +878,28 @@
     });
     return M;
   }
+  // the ends of the GraphML's lines that the file written is read back with at the glyph's centre (sbgnml.at: an end
+  // within 1.5 of the line from the centre toward the next point), set at the centre here too: a glyph moved or resized
+  // turns the line's other end into that band, and the editor would draw it where the file holds it while the reader,
+  // and so the map viewed or opened again, draws it aimed at the centre, up to 1.5 off
+  function endsRead(t, gtext, opt) {
+    var S = sbgn(t, opt), G = gml(gtext, opt), T = null;
+    Object.keys(S.arc).forEach(function (id) {
+      var e = G.edge[id], a = S.arc[id];
+      if (!e) return;
+      var E = ends(S, a);
+      if (!S.glyph[E[0]] || !S.glyph[E[1]] || E[0] !== e.s || E[1] !== e.t) return;
+      var rd = at(S, E[0], a.getAttribute('source'), E[2], (E[4].length ? E[4] : [E[3]])[0])
+        .concat(at(S, E[1], a.getAttribute('target'), E[3], (E[4].length ? E[4][E[4].length - 1] : E[2]), flux(a)));
+      [[0, 'sx', 'sy', 'source'], [2, 'tx', 'ty', 'target']].forEach(function (q) {
+        var j = q[0];
+        if (a.getAttribute(q[3]) !== E[j / 2] || rd[j] || rd[j + 1] || (!e.off[j] && !e.off[j + 1])) return;   // at a port, or read off the centre, or at it already
+        T = T || new Tags(gtext, G.doc);
+        T.set(e.path, q[1], repr(0)); T.set(e.path, q[2], repr(0));
+      });
+    });
+    return T ? T.text() : gtext;
+  }
   function write0(t, gtext, opt) {
     var dropped = {}, was = gone(gtext), t0 = t;   // dropped: glyphs one of whose units of information was deleted; was: ids never given again (the comment stays with the GraphML)
     var own = mapKind(t);   // the file's own kind before the glyphs deleted in the editor go (else the last process deleted leaves the map PD)
@@ -1155,7 +1187,7 @@
       // the name's font: written where it differs from the file's (a file stating none drawn at the map's, graphml.write)
       var font = (NAMED.test(cls) || GLT.test(cls)) && want.font != null && want.font !== (have.font != null ? have.font : NAMED.test(cls) ? mapFont() : gateFont()) ? want.font : have.font;   // a name's, or AND, OR and NOT's letters
       var tx = want.font != null ? want.text : have.text, bd = want.font != null ? want.bold : have.bold;   // the name's colour and bold: the GraphML's where it has a name
-      if (want.fill !== have.fill || want.line !== have.line || want.width !== have.width || font !== have.font || tx !== have.text || bd !== have.bold) looks.set(id, { fill: want.fill, line: want.line, width: want.width, font: font, text: tx, bold: bd, cls: cls });
+      if (want.fill !== have.fill || want.line !== have.line || want.width !== have.width || font !== have.font || tx !== have.text || bd !== have.bold) looks.set(id, { fill: want.fill, line: want.line, width: want.width, font: font == null && want.font != null && (NAMED.test(cls) || GLT.test(cls)) ? want.font : font, text: tx, bold: bd, cls: cls });   // a style written states the font it is drawn at (a glyph whose file states none: a pasted one, another tool's), so other tools draw it at that size and not their own default
     });
     if (af) Object.keys(S.glyph).forEach(function (id) {   // an activity's unit with no text: its own look (SBGN unit look) where it is not the file's
       var g = S.glyph[id], u = G.node[id] && g.el.getAttribute('class') === 'biological activity' && !uChanged[id] && aChanged[id] == null ? bareUnit(g.el) : null;
@@ -1556,7 +1588,7 @@
   // state variable's and a unit of information's height, ICON_FONT their text; SIGN_FONT: equivalence and delay
   // (Monospaced, as sbgnml_read draws them)
   var ANT = 10, GATE_FONT = 10, GLT = /^(and|or|not)$/;
-  var STD_H = 40, NAME_FONT = 14, SV_H = 15, UNIT_H = 15, ICON_FONT = 10, SIGN_FONT = 18;
+  var STD_H = 40, NAME_FONT = 14, SV_H = 18, UNIT_H = 15, ICON_FONT = 10, SIGN_FONT = 18;
   function antFor(opt, gate) { var a = opt && opt.ant, v = a ? a[gate ? 'gate' : 'process'] : null; return v != null && v >= 1 ? v : ANT; }   // opt.ant: { process, gate }, the editor's choice (Style)
   function isHub(G, id) { return !!G.node[id] && /\.(Process|Operator)$/.test(G.node[id].geo.parentNode.getAttribute('configuration') || ''); }
   // the antenna of an end at offset (x, y) from the centre of box b: its length beyond the box along the nearer axis, or
@@ -2021,12 +2053,12 @@
     var s = top(cnt.sv), h = top(cnt.svH), u = top(cnt.uH);
     return { sv: s ? s.slice(1).split(',').map(Number) : null, svH: h ? +h.slice(1) : null, uH: u ? +u.slice(1) : null };
   }
-  function fileIconSize(G, text, kind, texts, M) {   // texts: the map's state variables' texts (stateWidth), else read; M: mapIconSizes(G), else read
+  function fileIconSize(G, text, kind, texts, M) {   // texts: the map's state variables' texts (svWidth), else read; M: mapIconSizes(G), else read
     text = text || ''; M = M || mapIconSizes(G);
     var r = function (v) { return Math.round(v * 100) / 100; };
     if (kind === 'UnitOfInformation') { var uh = M.uH || UNIT_H; return [r(Math.max(3, text.length) * 7 * uh / 15), uh]; }
     if (!texts) { texts = []; G.ids.forEach(function (id) { if (G.node[id]) labelsOf(G, id).icons.forEach(function (q) { if (q[1].kind === 'StateVariable') texts.push(q[1].text || ''); }); }); }
-    var h = M.svH || SV_H, need = r(stateWidth(texts, text) * h / 18);
+    var h = M.svH || SV_H, need = r(svWidth(texts, text) * h / 18);
     if (Array.from(text).length <= 2 && M.sv) return M.sv.slice();   // a circle's text (P, Ub, none): the map's circle as it is
     return [need, h];
   }
@@ -2107,7 +2139,8 @@
   //   variables SV_H and units UNIT_H high, widths from their text (fileIconSize's rule; a state variable of up to two
   //   characters a circle SV_H across), at the same place relative to
   //   their glyph's box (a side's icons that would touch laid along it 2 apart); an activity's unit where the editor
-  //   draws it (afUnitBox). A process's or gate's ports ANT from its side; a line's end at a resized box on the same side of
+  //   draws it (afUnitBox). A submap's terminals on the edge of its new box (the box wide or high enough for its terminals on
+  //   opposite sides and its name between them), on their side, at their place along it scaled. A process's or gate's ports ANT from its side; a line's end at a resized box on the same side of
   //   it (edgeEnd), one at a moved port moved with it. Line and border widths in
   //   the styles: 2 where the commonest width times f is 1.5 or more, else 1; a width 2.5 times the commonest or more
   //   keeps its weight, times f, as a whole number. Fonts: a name NAME_FONT plain, a state variable's and a unit's text
@@ -2117,6 +2150,14 @@
   var STD_ROW = /^(macromolecule|nucleic acid feature|unspecified entity|perturbing agent|biological activity|simple chemical|phenotype|submap|tag)$/;
   var STD_NAMED = /^(macromolecule|nucleic acid feature|unspecified entity|perturbing agent|biological activity|simple chemical|phenotype|submap|tag|complex|terminal)$/;
   function nameFits(txt) { return Math.ceil(Math.max.apply(null, String(txt || '').split('\n').map(function (x) { return nameWidth(x.trim(), NAME_FONT); })) + 2 * NAME_PAD * NAME_FONT); }
+  // a submap's terminal's side (0 left, 1 right, 2 top, 3 bottom): the one its way points away from, else the side of box o
+  // nearest it
+  function tSide(c, b, o) {
+    var k = { right: 0, left: 1, down: 2, up: 3 }[c.getAttribute('orientation') || ''];
+    if (k != null) return k;
+    var d = [b[0] - o[0], o[0] + o[2] - b[0] - b[2], b[1] - o[1], o[1] + o[3] - b[1] - b[3]].map(Math.abs);
+    return d.indexOf(Math.min.apply(null, d));
+  }
   function standardSizes(t, opt) {
     var S = sbgn(t, opt), all = S.doc.getElementsByTagName('*'), T = new Tags(t, S.doc), ns = S.doc.documentElement.namespaceURI;
     var cls = function (el) { return (el.getAttribute('class') || '').replace(/ multimer$/, ''); };
@@ -2157,9 +2198,12 @@
         (ry < 0.25 ? side.t : ry > 0.75 ? side.b : side.o).push({ bb: kid(c, 'bbox'), w: sz[0], h: sz[1], rx: rx, ry: ry });
       });
       var need = function (L) { return L.reduce(function (s, q) { return s + q.w; }, 0) + 2 * (L.length + 1); };
-      if (P && STD_ROW.test(cls(el))) {   // wide enough for the icons along its top and bottom
-        var wn = Math.ceil(Math.max(need(side.t), need(side.b))), n0 = P[1];
-        if (wn > n0[2]) P[1] = [n0[0] + n0[2] / 2 - wn / 2, n0[1], wn, n0[3]];
+      if (P && STD_ROW.test(cls(el))) {   // wide enough for the icons along its top and bottom (a submap: and high and wide enough for each terminal on its side)
+        var tl = [0, 0, 0, 0], nm = kid(el, 'label'), nt = nm ? nm.getAttribute('text') || '' : '';   // the deepest terminal on each side (left, right, top, bottom)
+        if (cls(el) === 'submap') kids(el, 'glyph').forEach(function (c) { var b = c.getAttribute('class') === 'terminal' && B(c), j; if (b && b[2] > 0 && b[3] > 0) { j = tSide(c, b, pb); tl[j] = Math.max(tl[j], Math.ceil(Math.max(b[2], b[3]))); } });
+        var nh = Math.ceil((nt.split('\n').length * 1.2 + 2 * NAME_PAD) * NAME_FONT);   // the name's lines, as tall as nameFits is wide
+        var wn = Math.max(Math.ceil(Math.max(need(side.t), need(side.b))), tl[0] || tl[1] ? tl[0] + tl[1] + nameFits(nt) : 0), hn = Math.max(P[1][3], tl[2] || tl[3] ? tl[2] + tl[3] + nh : 0), n0 = P[1];
+        if (wn > n0[2] || hn > n0[3]) P[1] = [n0[0] + n0[2] / 2 - Math.max(wn, n0[2]) / 2, n0[1] + n0[3] / 2 - hn / 2, Math.max(wn, n0[2]), hn];
       }
       var pn = P ? P[1] : pb;
       if (act) { var z = afUnitBox(pn, fileUnit(el), unitText(act)); if (z) own.set(kid(act, 'bbox'), z); }
@@ -2174,6 +2218,23 @@
       });
     });
     nb.forEach(function (P, el) { own.set(kid(el, 'bbox'), P[1]); });
+    // a resized submap's terminals on the edge of its new box, as the editor keeps them through a resize (termScaled, onSide):
+    // its place along the side scaled with the box, on the side its way points away from (the nearest where the file
+    // gives none), inside and touching it; tsh: each one's shift, the ends of its lines moved with it
+    var tsh = {};
+    nb.forEach(function (P, el) {
+      if (cls(el) !== 'submap') return;
+      var o = P[0], q = P[1];
+      kids(el, 'glyph').forEach(function (c) {
+        var b = c.getAttribute('class') === 'terminal' && B(c);
+        if (!b || !(b[2] > 0 && b[3] > 0)) return;
+        var rx = o[2] ? (b[0] + b[2] / 2 - o[0]) / o[2] : 0.5, ry = o[3] ? (b[1] + b[3] / 2 - o[1]) / o[3] : 0.5, s = [q[0] + rx * q[2] - b[2] / 2, q[1] + ry * q[3] - b[3] / 2, b[2], b[3]];
+        var k = tSide(c, b, o), L = Math.max(b[2], b[3]), S = Math.min(b[2], b[3]), clamp = function (v, lo, hi) { return Math.max(lo, Math.min(v, Math.max(lo, hi))); };
+        var nt = k < 2 ? [k ? q[0] + q[2] - L : q[0], clamp(s[1] + s[3] / 2 - S / 2, q[1], q[1] + q[3] - S), L, S] : [clamp(s[0] + s[2] / 2 - S / 2, q[0], q[0] + q[2] - S), k === 3 ? q[1] + q[3] - L : q[1], S, L];
+        own.set(kid(c, 'bbox'), nt);
+        if (c.getAttribute('id')) tsh[c.getAttribute('id')] = [nt[0] + nt[2] / 2 - b[0] - b[2] / 2, nt[1] + nt[3] / 2 - b[1] - b[3] / 2];
+      });
+    });
     // a resized process's or gate's ports ANT from its side; the lines' ends at a resized box or a moved port
     var moved = {}, glyphOf = {};
     nb.forEach(function (P, el) {
@@ -2196,6 +2257,7 @@
         var x = sc(e.getAttribute('x')), y = sc(e.getAttribute('y'));
         if (moved[id] && Math.abs(moved[id][1][0] - moved[id][0][0]) + Math.abs(moved[id][1][1] - moved[id][0][1]) > 5e-4) { var m = moved[id]; pts.set(e, Math.abs(x - m[0][0]) < 1 && Math.abs(y - m[0][1]) < 1 ? m[1] : [x + m[1][0] - m[0][0], y + m[1][1] - m[0][1]]); }
         else if (P) pts.set(e, edgeEnd(x, y, P[0], P[1]));
+        else if (tsh[id]) pts.set(e, [x + tsh[id][0], y + tsh[id][1]]);
       });
     });
     // every other place and size times f
@@ -3544,7 +3606,7 @@
     return T ? T.text() : g;
   }
   // the looks wanted put into the file's render styles: each glyph out of the styles naming it, into a plain style of its
-  // fill, border and font (for a glyph made in the editor, a style with no font as well: the map's own), the one most of
+  // fill, border and font (a named glyph or a gate only into a style stating its font size), the one most of
   // the map's glyphs of its class use; else a style made for it, with the attributes of its old style it does not set
   // (font family, text colour), its colours in the map's colour definitions; a style left naming nothing taken out. Returns
   // the render extension's text when it is new and the map an empty <map/> (write() puts it in with the glyphs made)
@@ -3569,7 +3631,7 @@
       var grad = !!o.fill && o.fill.indexOf('>') > 0, own = grad ? old.filter(function (st) { return st.has.fill && st.fill === o.fill; }).pop() : null;
       var raw = own ? own.raw : grad ? St.grads[o.fill] || null : null;   // a gradient: the glyph's own (another of the same two colours may differ), else the file's first with them
       var cand = St.filter(function (x) { return x.plain && x.fill === o.fill && (!grad || x.raw === raw) && (x.line === '#000000' ? null : x.line) === o.line && (o.width == null ? !x.has.width : (x.has.width ? x.width || 1 : o.cls === 'compartment' ? 2 : 1) === o.width) &&
-        (x.font === o.font || (o.fresh && !o.own && x.font == null)) && (fileLook([{ plain: true, ids: [0], has: x.has, text: x.text }], 0).text === (o.text || null)) && !!x.bold === !!o.bold && x.ids.every(function (i) { return !!S.arc[i] === arc; }) && (!o.whole || (x.has.width && x.has.font)); });   // arcs' styles and glyphs' apart; an icon's whole look (iconLooks) only in a style that gives its width and text size
+        (x.font === o.font || (o.font == null && !(NAMED.test(o.cls) || GLT.test(o.cls)) && x.font == null)) && (fileLook([{ plain: true, ids: [0], has: x.has, text: x.text }], 0).text === (o.text || null)) && !!x.bold === !!o.bold && x.ids.every(function (i) { return !!S.arc[i] === arc; }) && (!o.whole || (x.has.width && x.has.font)); });   // arcs' styles and glyphs' apart; an icon's whole look (iconLooks) only in a style that gives its width and text size
       cand.sort(function (a, b) { return (b.font === o.font) - (a.font === o.font) || cnt(b, o.cls) - cnt(a, o.cls); });
       if (cand[0]) { lists.set(cand[0], (lists.get(cand[0]) || cand[0].ids.slice()).concat(id)); return; }
       var key = [arc, o.fill, raw, o.line, o.width, o.font, o.text || '', !!o.bold, JSON.stringify(carried(o.fresh ? [] : old))].join('\u0000');   // arcs' styles and glyphs' apart   // the same look and the same attributes kept: one style
@@ -4975,7 +5037,7 @@
   // A line of the glyph's notes by its key (Annotated automatically:), the node property of that name in the editor's
   // GraphML holding its text: written into the notes at save as ptmWrite writes the PTM line, the line replaced where
   // its key starts one, else added at the end of the notes' body, the notes made where missing
-  var NOTE_LINES = ['Annotated automatically:'];
+  var NOTE_LINES = ['Annotated automatically:', 'Searched online:'];   // the second: Find's Search online, a pick's database, release and day
   function noteLineOf(T, g, key) {
     var nt = kid(g, 'notes'), p = { notes: nt, found: false };
     if (!nt) return p;
@@ -5894,7 +5956,7 @@
   var api = { py: { repr: repr, stateWidth: stateWidth, HELV: HELV }, imagesOf: imagesOf, iconId: iconId, graphmlBackground: graphmlBackground, backgroundIn: backgroundIn, setImage: setImage, iconsBack: iconsBack, iconsFrom: iconsFrom, newIconSize: newIconSize, tipOf: tipOf, outlineAt: outlineAt, beadCan: beadCan, beadOf: beadOf, beadIds: beadIds, beadRail: beadRail, beadLive: beadLive, beadPair: beadPair, beadOn: beadOn, beadOff: beadOff, beadsFit: beadsFit, beadsIn: beadsIn, BEAD: BEAD, shape: shape, ovalOfR: ovalOfR, flat: flat, clipOut: clipOut, clipIn: clipIn, clipCircles: clipCircles, pasteCircles: pasteCircles, unique: unique, LOOKS: LOOKS, ANT: ANT, GATE_FONT: GATE_FONT, SIZE: SIZE, antennas: antennas, antenna: antenna, fit: fit, GLT: GLT, NAMED: NAMED, MULTI: MULTI, graphml: graphml, write: write, binding: binding, bindingOf: function (t, id, opt) { return bindingOf(sbgn(t, opt), id); }, join: join, joinable: joinable, nameAt: nameAt, namePlaces: namePlaces, nameSpots: nameSpots, stack: stack, restack: restack, stackMoves: stackMoves, NAME_PLACES: NAME_PLACES, defaults: defaults, add: add, lookOf: lookOf, restyle: restyle, restyleAll: restyleAll, colours: colours, lineOf: lineOf, recolour: recolour, widthOf: widthOf, rewidth: rewidth, edgeIds: edgeIds, bendable: bendable, roundedOf: roundedOf, rebend: rebend, bends: bends, bendKinds: bendKinds, kindsOf: kindsOf, rekind: rekind, recurve: recurve, circle: circle, label: label, state: state, stateValue: stateValue, stateMove: stateMove, unitMove: unitMove, entityKind: entityKind, ENTITIES: ['macromolecule', 'simple chemical', 'nucleic acid feature', 'unspecified entity'], stateDelete: stateDelete,
               unit: unit, unitValue: unitValue, iconProps: iconProps, iconPropsOf: iconPropsOf, standardSizes: standardSizes, actUnitBoxes: actUnitBoxes, unitDelete: unitDelete, multimer: multimer, classOf: classOf, MAKE: MAKE, kind: kind, PROCESSES: ['process'].concat(Object.keys(SIGN)), SIGN: SIGN, remove: remove, resize: resize, scaleEnds: scaleEnds, gone: gone, nameable: nameable,
               moveInto: moveInto, connect: connect, reversible: reversible, reversibility: reversibility, arcRemove: arcRemove, arcKind: arcKind, GATE: GATE, ARROW: ARROW, MODULATIONS: ['stimulation', 'catalysis', 'inhibition', 'necessary stimulation', 'modulation'],
-              activity: activity, activities: activities, proteinBoxes: proteinBoxes, choices: choices, setChoice: setChoice, circlesOf: circlesOf, setCircles: setCircles, circlesCheck: circlesCheck, graphmlCircles: graphmlCircles, setGraphmlCircles: setGraphmlCircles, circlesIn: circlesIn, graphmlCirclesCheck: graphmlCirclesCheck, flatForm: flatForm, roundForm: roundForm, choiceProps: choiceProps, colourProps: colourProps, follow: follow, setPropsAll: setPropsAll, afUnitBox: afUnitBox, afUnitFont: afUnitFont, isAf: isAf, afShape: afShape, mapKind: mapKind, turn: turn, pdOnly: pdOnly, unitFor: unitFor, fillFor: fillFor, AF_ARC: AF_ARC, UNITS: Object.keys(UNIT_CLS).filter(function (u) { return u && u !== 'perturbation'; }), unitClass: actCls,
+              activity: activity, activities: activities, proteinBoxes: proteinBoxes, choices: choices, setChoice: setChoice, circlesOf: circlesOf, setCircles: setCircles, circlesCheck: circlesCheck, graphmlCircles: graphmlCircles, setGraphmlCircles: setGraphmlCircles, circlesIn: circlesIn, graphmlCirclesCheck: graphmlCirclesCheck, flatForm: flatForm, roundForm: roundForm, choiceProps: choiceProps, colourProps: colourProps, follow: follow, endsRead: endsRead, setPropsAll: setPropsAll, afUnitBox: afUnitBox, afUnitFont: afUnitFont, isAf: isAf, afShape: afShape, mapKind: mapKind, turn: turn, pdOnly: pdOnly, unitFor: unitFor, fillFor: fillFor, AF_ARC: AF_ARC, UNITS: Object.keys(UNIT_CLS).filter(function (u) { return u && u !== 'perturbation'; }), unitClass: actCls,
               way: way, wayOfR: function (r) { return cfgOf(r) === 'Tag' ? wayOf(r) : null; }, wayOf: function (t, id, opt) { var G = gml(t, opt); return isTag(G, id) ? wayOf(G.node[id].geo.parentNode) : null; }, terminal: terminal,
               countOf: countOf, countsOf: countsOf, recount: recount, refsOf: refsOf, setRefs: setRefs, refsAbout: refsAbout, idsOf: idsOf, setIds: setIds, noteLine: noteLine, NOTE_LINES: NOTE_LINES, countsAt: countsAt, countLens: lineLens, countMove: countMove, countsPlace: countsPlace, countOn: countOn, countAlong: countAlong, sitesIn: sitesIn, sitesState: sitesState, siteOf: siteOf, sitesOut: sitesOut, graphmlSites: graphmlSites, graphmlSitesState: graphmlSitesState, membersOut: membersOut, membersSaid: membersSaid, Tags: Tags, repr: repr, num: num };   // Tags, repr and num serve sbml_edit.js too
   // the changes that add, change or take away state variables, then every state variable at the map's width (svFit):
