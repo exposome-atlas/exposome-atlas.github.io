@@ -1319,7 +1319,7 @@ function failed(where, e) { var l = self.__failures || (self.__failures = []); i
   .m2-ask-opt > button:first-child:hover:not(:disabled), .m2-ask-opt > button:first-child:focus-visible { background: var(--m2-soft); }
   .m2-ask-opt > button:first-child:disabled { cursor: default; opacity: .55; }
   .m2-ask-opt b { display: block; font-weight: 600; }
-  .m2-ask-opt span { display: block; margin-top: 2px; font-size: 13px; color: var(--m2-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .m2-ask-opt span { display: block; margin-top: 2px; font-size: 13px; color: var(--m2-muted); }   /* the line whole, on two lines where the window is narrow */
   .m2-ask-i, .m2-ask-i:hover { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); display: flex; padding: 0; border: 0; background: none; color: var(--m2-sign); cursor: pointer; }   /* the circled i, as in Settings: no shade */
   .m2-ask-i svg { width: 15px; height: 15px; }
   .m2-ask-switch .m2-ask-say { margin: 2px 0 8px; font-size: 13px; text-align: left; }
@@ -3438,7 +3438,7 @@ function failed(where, e) { var l = self.__failures || (self.__failures = []); i
         [MOD + ' + Z, ' + MOD + ' + Shift + Z or ' + MOD + ' + Y', 'undo, redo the last change of a setting: Settings, the grid, the palette’s choices'],
         ['Arrow keys', 'the next or the previous map in the list'],
       ].concat(ARRANGE ? [['Shift + drag in the list', 'puts a map or a folder in another place' + (own ? ' (where maps can be edited, a plain drag on its name too)' : '')]] : [], [
-        ['S', 'outside editing: the map’s own file or its SBGN-ML (Settings, Source)'],
+        ['S', 'on a map that also has an SBGN-ML version, outside editing: its own file or the SBGN-ML (Settings, Source)'],
         ['Esc', 'clears the selection, closes a window or a menu']].concat(document.getElementById('sp-chip') ? [['[ and ]', 'the previous or the next style']] : [], own ? [
         ['Right click a map or a folder in the list, Rename; or Return or F2 after a click on the map in the list', 'renames it in the list'],
         [MOD + ' + A, ' + MOD + ' + C, ' + MOD + ' + X, ' + MOD + ' + V in the list', 'select the folder’s maps, copy, cut, paste maps (after a click in the list)'],
