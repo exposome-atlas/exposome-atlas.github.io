@@ -5152,14 +5152,16 @@
     setText(sbPlaced = t2);
     return was;
   }
-  function sbEnds() {
+  var endsWas;
+  function sbEnds(back2) {
     if (!sbJs || !sbJs.endsRead) return false;
-    var t3;
+    var was = !back2 && endsWas && endsWas[0] === shared.sb ? endsWas.slice(1) : null, t3;
     try {
-      t3 = sbJs.endsRead(src(), shared.text);
+      t3 = sbJs.endsRead(src(), shared.text, void 0, was);
     } catch (e) {
-      return false;
+      t3 = shared.text;
     }
+    endsWas = [shared.sb, src(), t3];
     if (t3 === shared.text) return false;
     setText(t3);
     return true;
@@ -5205,7 +5207,7 @@
         sbRead();
         if (sbK.bad) return sbK.kind;
       }
-      if (!(folMemo && folMemo[0] === src() && folMemo[1] === shared.text) && sbEnds()) {
+      if (!(folMemo && folMemo[0] === src() && folMemo[1] === shared.text) && sbEnds(how === "back")) {
         sbRead();
         if (sbK.bad) return sbK.kind;
       }
@@ -10302,6 +10304,14 @@
     paint();
   }
   function __run242() {
+    window.addEventListener("keydown", function(e) {
+      if (!cdPal()) return;
+      var i = keyName(e);
+      if (i < 0 || !cdNamed(nodes2[i], i) || cdMk.aliasInfo(shared.cd.now, nodes2[i].id).cls === "DEGRADED") return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      typeIn(nodes2[i].id, null);
+    }, true);
     V.view.addEventListener("dblclick", function(e) {
       if (!cdPal() || !editing(e)) return;
       if (tool || Date.now() - placedAt < 600) {
@@ -10335,11 +10345,11 @@
       };
     };
   }
+  function cdNamed(n, k) {
+    return cdRole(k) === "epn" || n.comp || n.up != null && nodes2[n.up].shape.kind === "Complex";
+  }
   function cdLabelAt(P) {
-    var named2 = function(n, k) {
-      return cdRole(k) === "epn" || n.comp || n.up != null && nodes2[n.up].shape.kind === "Complex";
-    };
-    var i = nameAt(P, named2);
+    var i = nameAt(P, cdNamed);
     if (i < 0 || cdMk.aliasInfo(shared.cd.now, nodes2[i].id).cls === "DEGRADED") return -1;
     return i;
   }
@@ -16492,7 +16502,9 @@
         ys.push(m.b * c[0] + m.d * c[1] + m.f);
       });
       var x02 = Math.min.apply(null, xs), y02 = Math.min.apply(null, ys);
-      out.push({ label, "class": KIND[role], box: [x02, y02, Math.max.apply(null, xs) - x02, Math.max.apply(null, ys) - y02], props: [] });
+      var rec = { label, "class": KIND[role], box: [x02, y02, Math.max.apply(null, xs) - x02, Math.max.apply(null, ys) - y02], props: [] };
+      if (g.getAttribute("data-k")) rec.kind = g.getAttribute("data-k");
+      out.push(rec);
     }
     return new Promise(function(res, rej) {
       (function step2() {
@@ -18141,6 +18153,7 @@
           return mineAdd(f.name, t, d, proj ? newId() : null, group || void 0, topNamed(f, t));
         }).then(function(r) {
           if (again) noteSay(again.text !== t && again.src === textHash(t) ? "Already in your maps, with your changes: " + r.title + "." : "Already in your maps: " + r.title + ".");
+          else mapsLeftSay(r.title, t);
           if (proj) proj.ids[f.zipPath] = r.id;
           if (proj && f.zipPath === proj.maps[0].path) top = r.id;
           last = r.id;
@@ -18175,6 +18188,7 @@
             last = r.id;
             if (proj && o.f.zipPath === proj.maps[0].path) top = r.id;
             gone(o.f);
+            mapsLeftSay(o.title, o.t);
           }, function(e) {
             why(o.f, e);
           });
@@ -18300,10 +18314,12 @@
   var held;
   var ghPics;
   var storedAll;
+  var picShas;
   function __run302() {
     held = {};
     ghPics = null;
     storedAll = null;
+    picShas = {};
     recsNow = null;
     recIds = null;
     recErr = null;
@@ -18444,10 +18460,20 @@
       }, 6e4);
     }
     var fromGh = tok ? ghPics(n).then(function(sha) {
-      return sha && api("/git/blobs/" + sha).then(ghJson).then(function(d) {
-        return blob(Uint8Array.from(atob((d.content || "").replace(/\s/g, "")), function(c) {
-          return c.charCodeAt(0);
-        }));
+      if (!sha) return null;
+      var k = privPk && privPk.take(sha, true), one = function() {
+        return api("/git/blobs/" + sha).then(ghJson).then(function(d) {
+          return (d.content || "").replace(/\s/g, "");
+        });
+      };
+      var b = picShas[sha] || (picShas[sha] = k ? k.then(function(v) {
+        return v === null ? one() : v;
+      }) : one());
+      b.catch(function() {
+        if (picShas[sha] === b) delete picShas[sha];
+      });
+      return b.then(function(b642) {
+        return blob(b64Bytes(b642));
       });
     }) : Promise.resolve(null);
     return fromGh.catch(function() {
@@ -19159,6 +19185,11 @@
   }
   function siteWhy(t) {
     return t && noLayout(t) || "not a GraphML, CellDesigner, SBGN-ML or SBML file";
+  }
+  function mapsLeftSay(title, t) {
+    if (!/<([\w.-]+:)?sbgn[\s>]/.test(t.slice(0, 3e3))) return;
+    var n = (t.match(/<([\w.-]+:)?map[\s>]/g) || []).length;
+    if (n > 1) noteSay(title + ": only the first of its " + n + " maps is read.");
   }
   function onSite(r, s, title) {
     r.site = s.id;
@@ -23006,6 +23037,8 @@
     PRIV_KEY = "private-maps", PRIV_X = "private-maps-x:", privKeepSig = {}, privKeepQ = Promise.resolve(), privLimitT = null, privRun = null, privURLs = {}, privShown = false, privTimer = null, privSince = Date.now(), privPollT = null, privSig = "", privNow = null, privWrote = 0, privBuilding = false, BUILD_KEY = "atlas-click-build";
     privWarmT = null;
     privWarmQ = [];
+    PACK_MIN = 20;
+    privPk = null;
     privFirst = new Promise(function(r) {
       privFirstEnd = r;
     });
@@ -23288,10 +23321,10 @@
         if (why) listFailSet(Object.assign({ kept: privShown }, why));
       });
     });
-    var clicks = api("/contents/atlas-data?ref=click-data").then(function(r) {
-      return r.ok ? r.json() : [];
+    var clicks = api("/git/trees/click-data?recursive=1").then(function(r) {
+      return r.ok ? r.json() : {};
     }).catch(function() {
-      return [];
+      return {};
     });
     kept.then(function(k) {
       var ks = k && k.maps, ids = ks ? Object.keys(ks) : [];
@@ -23303,12 +23336,14 @@
       privShow(ok, false, 0);
       if (why) listFailSet(Object.assign({}, why, { kept: true }));
     });
-    var p = privRun = Promise.all([list3, kept, clicks]).then(function(x) {
+    var pk = null, p = privRun = Promise.all([list3, kept, clicks]).then(function(x) {
       var files = Array.isArray(x[0]) ? x[0] : [], had = x[1] && x[1].maps || {}, now = {}, md = {}, news = false, rank = { ".sbml": -1, ".graphml": 0, ".xml": 1, ".sbgn": 2 };
-      var cl = {};
-      (Array.isArray(x[2]) ? x[2] : []).forEach(function(f) {
-        if (f.type === "file") cl[f.name] = f.sha;
+      var cl = {}, pf = {};
+      (x[2] && x[2].tree || []).forEach(function(f) {
+        var m = /^(atlas-data|pack)\/([^/]+)$/.exec(f.path);
+        if (m && f.type === "blob") (m[1] === "pack" ? pf : cl)[m[2]] = f.sha;
       });
+      pk = privPk = privPack(pf);
       files.forEach(function(f) {
         if (/\.md$/.test(f.name)) md[f.name.slice(0, -3)] = f.sha;
       });
@@ -23385,7 +23420,19 @@
           });
         }));
       };
-      return check.then(redraw).then(function() {
+      var bulk = function() {
+        var want = [];
+        todo.forEach(function(f) {
+          want.push(f.sha);
+          if (f.mdSha) want.push(f.mdSha);
+        });
+        maps.forEach(function(f) {
+          var s = cl[f.id + "." + f.sha + ".json"], o = had[f.id];
+          if (s && !(o && o.click && o.click.sha === s)) want.push(s);
+        });
+        return pk.fill(want, true);
+      };
+      return check.then(redraw).then(bulk).then(function() {
         return Promise.all([lane(), lane(), lane(), lane()]);
       }).then(function() {
         maps.forEach(function(f) {
@@ -23407,12 +23454,81 @@
       failed10("own.js privRead", e);
     }).then(function() {
       if (privRun === p) privRun = null;
+      if (privPk === pk) privPk = null;
     });
     return p.catch(function(e) {
       failed10("own.js privRead", e);
     });
   }
+  var PACK_MIN;
+  var privPk;
+  function privPack(files) {
+    var got = {}, index = null, read2 = {};
+    var blob = function(sha) {
+      return api("/git/blobs/" + sha, { headers: { Accept: "application/vnd.github.raw" } }).then(function(r) {
+        if (!r.ok) throw r.status;
+        return r.text();
+      }).then(JSON.parse);
+    };
+    function fill(shas, glyphs) {
+      var need2 = shas.filter(function(s) {
+        return s && !(s in got);
+      });
+      if (need2.length < PACK_MIN || !files["index.json"]) return Promise.resolve();
+      index = index || blob(files["index.json"]).catch(function(e) {
+        failed10("own.js privPack", e);
+        return { parts: {} };
+      });
+      return index.then(function(ix2) {
+        if (glyphs) need2 = need2.concat((ix2.glyphs || []).filter(function(s) {
+          return !(s in got);
+        }));
+        var set = {};
+        need2.forEach(function(s) {
+          set[s] = 1;
+        });
+        var parts = Object.keys(ix2.parts || {}).filter(function(n) {
+          var l = ix2.parts[n] || [], c = l.filter(function(s) {
+            return set[s];
+          }).length;
+          return files[n] && !read2[n] && c > 0 && (c >= PACK_MIN || c * 2 >= l.length);
+        });
+        return parts.reduce(function(q, n) {
+          read2[n] = 1;
+          return q.then(function() {
+            return blob(files[n]);
+          }).then(function(d) {
+            Object.keys(d.t || {}).forEach(function(s) {
+              if (set[s]) got[s] = { t: d.t[s] };
+            });
+            Object.keys(d.b || {}).forEach(function(s) {
+              if (set[s]) got[s] = { b: d.b[s] };
+            });
+          }, function(e) {
+            failed10("own.js privPack", e);
+          });
+        }, Promise.resolve());
+      });
+    }
+    function take2(sha, b642) {
+      var g = got[sha];
+      if (!g) return null;
+      if (b642) return Promise.resolve(g.b !== void 0 ? g.b : bytes64(new TextEncoder().encode(g.t)));
+      if (g.b !== void 0) return Promise.resolve(new TextDecoder().decode(b64Bytes(g.b)));
+      return blobSha(g.t).then(function(s) {
+        return s === sha ? g.t : null;
+      });
+    }
+    return { fill, take: take2 };
+  }
   function privText(path, sha) {
+    var k = privPk && privPk.take(sha);
+    if (k) return k.then(function(t) {
+      return t === null ? privTextRead(path, sha) : t;
+    });
+    return privTextRead(path, sha);
+  }
+  function privTextRead(path, sha) {
     return privRaw(path).then(function(t) {
       return blobSha(t).then(function(s) {
         if (s === sha) return t;
@@ -23442,7 +23558,10 @@
       return null;
     }
     if (c.click && c.click.sha === s) return null;
-    return privRaw(filePath("atlas-data", name2), "click-data").then(function(t) {
+    var k = privPk && privPk.take(s);
+    return (k ? k.then(function(t) {
+      return t === null ? privRaw(filePath("atlas-data", name2), "click-data") : t;
+    }) : privRaw(filePath("atlas-data", name2), "click-data")).then(function(t) {
       JSON.parse(t);
       c.click = { sha: s, text: t };
       st.news = true;
@@ -23514,37 +23633,50 @@
         var p = x.path.split("/");
         if (x.type === "blob" && p.length === 2 && privExtraLabel(p[1])) (by[p[0]] = by[p[0]] || []).push({ name: p[1], sha: x.sha });
       });
-      return Promise.all(ids.map(function(id) {
-        var want = (by[id] || []).sort(function(a, b) {
-          return a.name < b.name ? -1 : 1;
-        }), was = now[id].extras || [];
-        if (want.map(function(x) {
-          return x.name + x.sha;
-        }).join() === was.map(function(x) {
-          return x.name + x.sha;
-        }).join()) return null;
-        return Promise.all(want.map(function(x) {
-          var k = was.filter(function(y) {
-            return y.sha === x.sha;
-          })[0];
-          if (k) return k;
-          var b = once2[x.sha] || (once2[x.sha] = api("/git/blobs/" + x.sha).then(ghJson).then(function(d) {
-            return (d.content || "").replace(/\s/g, "");
-          }));
-          b.catch(function() {
-            if (once2[x.sha] === b) delete once2[x.sha];
-          });
-          return b.then(function(b642) {
-            return { name: x.name, sha: x.sha, b64: b642 };
-          });
-        })).then(function(l) {
-          now[id] = Object.assign({}, now[id], { extras: l });
-          if (!l.length) delete now[id].extras;
-          st.news = true;
-        }, function(e) {
-          failed10("own.js privExtras", e);
+      var pk = privPk, want = {};
+      ids.forEach(function(id) {
+        (by[id] || []).forEach(function(x) {
+          if (!once2[x.sha]) want[x.sha] = 1;
         });
-      }));
+      });
+      return (pk ? pk.fill(Object.keys(want)) : Promise.resolve()).then(function() {
+        return Promise.all(ids.map(function(id) {
+          var want2 = (by[id] || []).sort(function(a, b) {
+            return a.name < b.name ? -1 : 1;
+          }), was = now[id].extras || [];
+          if (want2.map(function(x) {
+            return x.name + x.sha;
+          }).join() === was.map(function(x) {
+            return x.name + x.sha;
+          }).join()) return null;
+          return Promise.all(want2.map(function(x) {
+            var k = was.filter(function(y) {
+              return y.sha === x.sha;
+            })[0];
+            if (k) return k;
+            var one = function() {
+              return api("/git/blobs/" + x.sha).then(ghJson).then(function(d) {
+                return (d.content || "").replace(/\s/g, "");
+              });
+            }, kb = pk && pk.take(x.sha, true);
+            var b = once2[x.sha] || (once2[x.sha] = kb ? kb.then(function(v) {
+              return v === null ? one() : v;
+            }) : one());
+            b.catch(function() {
+              if (once2[x.sha] === b) delete once2[x.sha];
+            });
+            return b.then(function(b642) {
+              return { name: x.name, sha: x.sha, b64: b642 };
+            });
+          })).then(function(l) {
+            now[id] = Object.assign({}, now[id], { extras: l });
+            if (!l.length) delete now[id].extras;
+            st.news = true;
+          }, function(e) {
+            failed10("own.js privExtras", e);
+          });
+        }));
+      });
     }).catch(function(e) {
       failed10("own.js privExtras", e);
     });
@@ -27036,19 +27168,29 @@
         typeIn(id, null);
       };
     };
+    window.addEventListener("keydown", function(e) {
+      if (cdPal()) return;
+      var i = keyName(e);
+      if (i < 0 || !labelOk(nodes2[i])) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      typeIn(nodes2[i].id, null);
+    }, true);
   }
   function labelAt(P) {
-    var full2 = palOn();
-    var ok = function(n) {
-      return shared.F.nameable(n.id);
-    };
-    var grp = function(n) {
-      return n.el.getAttribute("yfiles.foldertype") === "group";
-    };
-    var nameable = function(n) {
-      return (n.comp || n.shape.kind === "Complex" && !shared.afSbgn && !afKind() || full2 && !grp(n)) && ok(n);
-    };
-    return nameAt(P, nameable);
+    return nameAt(P, labelOk);
+  }
+  function labelOk(n) {
+    var grp = n.el.getAttribute("yfiles.foldertype") === "group";
+    return (n.comp || n.shape.kind === "Complex" && !shared.afSbgn && !afKind() || palOn() && !grp) && shared.F.nameable(n.id);
+  }
+  function keyName(e) {
+    if (e.key !== "Enter" && e.key !== "F2" || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.isComposing || e.defaultPrevented) return -1;
+    if (!on || V.current !== map || tool || link || ddOpen || shared.typing || V.typing() || shared.svSel) return -1;
+    var a = document.activeElement;
+    if (a && a !== document.body && a !== V.view && !V.view.contains(a)) return -1;
+    if (shared.selN.length !== 1 || shared.selE.length || shared.selP.length) return -1;
+    return shared.selN[0];
   }
   function nameAt(P, test) {
     var h = hit(P) || {};
@@ -30931,7 +31073,9 @@
     return [
       ["While editing", null, [
         ["Click, then drag", "an item is selected first, then moved"],
-        ["Drag on empty space or an item not selected", V.grab === false ? "selects an area in place of the selection" : "moves the map, as outside editing"],
+        ["Drag on empty space or an item not selected", V.grab === false ? "selects an area in place of the selection" : "moves the map, as outside editing"]
+      ].concat(V.grab === false ? [] : [["Prefer a drag to select an area, as in CellDesigner?", "Settings, Gestures, Drag selects an area (recommended): a drag then selects, two fingers move the map"]], [
+        // pointed to while unticked, the default
         ["Shift + click, Shift + drag", "adds an item or an area to the selection; Shift + click takes an item out"],
         ["Shift + drag on what is selected", "moves it by itself, out of what holds it"],
         ["Arrow keys", "move what is selected by 1, with Shift by 10; with nothing selected, the next or previous map in the list"],
@@ -30943,7 +31087,7 @@
         ["Delete", "remove what is selected, where it can be removed"],
         ["E, or " + MOD + " + E", "switch between editing and viewing"],
         ["Right click in the list, Add map from file; or a file dropped on the list", "opens your own map file in the list"]
-      ]],
+      ])],
       ["Less obvious", ["Gesture", "What it does", "Maps"], [
         ["Double click a palette sign", "keeps it in hand for several uses, Esc lets go", "SBGN-ML, CellDesigner"],
         ["Drag between two entities with Consumption or Production", "makes the process between them, with both arcs", "SBGN-ML"],
@@ -32150,18 +32294,75 @@
       windowSay("GitHub's hourly limit reached, your maps come back at " + at2 + ".", null, null, true);
     }, 0);
   }
+  var ALLOW_SAY;
+  var ghLeft;
+  var ghReads;
+  var ghAsked;
+  function __run4b() {
+    ALLOW_SAY = 1500;
+    ghLeft = null;
+    ghReads = {};
+    ghAsked = false;
+    window.m2GhReads = function() {
+      return { left: ghLeft && { remaining: ghLeft.remaining, limit: ghLeft.limit, reset: new Date(ghLeft.reset).toLocaleTimeString() }, reads: JSON.parse(JSON.stringify(ghReads)) };
+    };
+  }
+  function ghKind(full2, opt) {
+    var p = full2.replace(/^[^/]+\/[^/?]+/, "").split("?")[0], m = opt && opt.method && opt.method !== "GET" ? opt.method + " " : "";
+    if (/^\/git\/(blobs|trees|commits|refs?)\b/.test(p)) return m + p.split("/").slice(0, 3).join("/");
+    if (/^\/contents\//.test(p)) {
+      var q = p.split("/");
+      return m + "contents/" + (q.length > 3 ? q[2] + "/<file>" : "<file>");
+    }
+    return m + (p.split("/").slice(0, 3).join("/") || "repository");
+  }
+  function ghCount(k, how) {
+    if (!ghReads) ghReads = {};
+    var c = ghReads[k] || (ghReads[k] = { counted: 0, free: 0, held: 0 });
+    c[how]++;
+  }
+  function ghLeftSet(rem, lim, reset2) {
+    if (!(rem >= 0) || !(lim > 0)) return;
+    var was = ghLeft && ghLeft.remaining < ALLOW_SAY;
+    ghLeft = { remaining: rem, limit: lim, reset: reset2 * 1e3 };
+    if (rem < ALLOW_SAY !== !!was || rem < ALLOW_SAY) waitShow();
+  }
+  function ghAsk() {
+    if (ghAsked || !token()) return;
+    ghAsked = true;
+    fetch("https://api.github.com/rate_limit", { headers: { Authorization: "Bearer " + token(), Accept: "application/vnd.github+json" }, cache: "no-store" }).then(function(r) {
+      return r.ok ? r.json() : null;
+    }).then(function(d) {
+      var c = d && d.resources && d.resources.core;
+      if (c && !ghLeft) ghLeftSet(c.remaining, c.limit, c.reset);
+    }, function(e) {
+      failed13("core.js ghAsk", e);
+    });
+  }
+  function allowText() {
+    var l = ghLeft;
+    if (!l || l.remaining >= ALLOW_SAY || !(l.reset > Date.now())) return "";
+    var f = function(n) {
+      return n.toLocaleString("en-US");
+    };
+    return "GitHub: " + f(l.remaining) + " of " + f(l.limit) + " left this hour, back at " + new Date(l.reset).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) + ".";
+  }
   function gh(full2, opt) {
     opt = opt || {};
     opt.headers = Object.assign({ Authorization: "Bearer " + token(), Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" }, opt.headers || {});
     opt.cache = "no-store";
-    var w = ghWait(), read2 = !opt.method || opt.method === "GET";
+    var w = ghWait(), read2 = !opt.method || opt.method === "GET", kd = ghKind(full2, opt);
+    ghAsk();
     if (w) {
+      ghCount(kd, "held");
       if (read2) ghLimitSay(w);
       return Promise.resolve(ghLimited(w));
     }
     var tags = gh.tags || (gh.tags = {}), key = !opt.method || opt.method === "GET" ? full2 + " " + opt.headers.Accept : null, had = key && !/\/git\/blobs\//.test(full2) ? tags[key] : null;
     if (had) opt.headers = Object.assign({}, opt.headers, { "If-None-Match": had.etag });
     return fetch("https://api.github.com/repos/" + full2, opt).then(function(r) {
+      ghCount(kd, r.status === 304 ? "free" : "counted");
+      ghLeftSet(parseInt(r.headers.get("x-ratelimit-remaining"), 10), parseInt(r.headers.get("x-ratelimit-limit"), 10), parseInt(r.headers.get("x-ratelimit-reset"), 10));
       if (r.status === 304 && had) return new Response(had.body, { status: 200, headers: { "Content-Type": had.type, ETag: had.etag } });
       var tag = r.ok && key && !/\/git\/blobs\//.test(full2) ? r.headers.get("etag") : null;
       if (tag && !(+r.headers.get("content-length") > 1e6)) r.clone().text().then(function(b) {
@@ -32594,10 +32795,10 @@
     return "GitHub not reached" + kept + ". Tried again in a minute.";
   }
   function listLine() {
-    return waitText() || listFailText();
+    return waitText() || listFailText() || allowText();
   }
   function waitShow() {
-    var t = waitText(), lt = t || listFailText();
+    var t = waitText(), lt = t || listFailText() || allowText();
     sayWait(t);
     var l = document.getElementById("m2-list");
     if (!l) return;
@@ -34136,6 +34337,18 @@
       });
     });
     return best;
+  }
+  function handleSpot(P) {
+    var hs = Math.max(HANDLE / 2, 4 / V.z);
+    return shared.selN.some(function(i) {
+      var b = bx(i), off2 = 3.3, L = b[0] - off2, Tp = b[1] - off2, R = b[0] + b[2] + off2, B = b[1] + b[3] + off2, u = beadDir(i), Q = u ? unturn(P, b, u) : P;
+      return [[L, Tp], [(L + R) / 2, Tp], [R, Tp], [L, (Tp + B) / 2], [R, (Tp + B) / 2], [L, B], [(L + R) / 2, B], [R, B]].some(function(q) {
+        return Math.abs(Q[0] - q[0]) <= hs && Math.abs(Q[1] - q[1]) <= hs;
+      });
+    });
+  }
+  function layoutOnly(t) {
+    return "Only the layout is edited here: " + t;
   }
   function edgeAt(P, any) {
     var T = 5 / V.z, best = handleAt(P);
@@ -37537,6 +37750,7 @@
         return;
       }
       if (!(!e.shiftKey && handleAt(P, true)) && svDown(e, P, h)) return;
+      if (!e.shiftKey && !full() && !handleAt(P) && handleSpot(P)) warn(layoutOnly("sizes stay as they are."));
       var rz = !e.shiftKey && edgeAt(P);
       if (rz && h && h.p != null) rz = null;
       if (!rz && !e.shiftKey) {
@@ -38943,6 +39157,11 @@
         unbend(shared.selP);
         return;
       }
+      if ((e.key === "Delete" || e.key === "Backspace") && !full() && (shared.selN.length || shared.selE.length)) {
+        e.preventDefault();
+        warn(layoutOnly("nothing is deleted."));
+        return;
+      }
       var step2 = e.shiftKey ? 10 : 1, d = { arrowleft: [-step2, 0], arrowright: [step2, 0], arrowup: [0, -step2], arrowdown: [0, step2] }[k];
       if (!d) return;
       var ownSel = !shared.selN.length && !shared.selP.length && !shared.selE.length && !shared.svSel && ownSels.some(function(f) {
@@ -39044,6 +39263,7 @@
     __run215();
     __run311();
     __run46();
+    __run4b();
     __run59();
     __run68();
     __run77();

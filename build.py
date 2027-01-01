@@ -168,13 +168,39 @@ def graphml(src, out_svg, sbgn=False, images=None):   # images: the SBGN-ML file
     named = lambda i: kind_of.get(i) not in ('EmptySet', 'Operator') and label.get(i)   # a molecule's name, not a sink's or gate's
     arrow = lambda e: next((a.get('target', 'none') for a in e.iter(YN + 'Arrows')), 'none')
     arcs = [(e.get('source'), e.get('target'), arrow(e)) for e in root.iter(GN + 'edge')]
+    # what the file itself holds for an element with no identifiers (own_props): its compartment (the group round it),
+    # its state variables and units of information (label icons, each a resource of its own), its description
+    icons = {}
+    for rs in root.iter(YN + 'Resource'):
+        g = rs.find('.//' + YN + 'GenericNode')
+        if g is not None:
+            icons[rs.get('id')] = ((g.get('configuration') or '').replace('com.yworks.sbgn.', ''), first_label(g))
+    outer = {c.get('id'): n.get('id') for n in root.iter(GN + 'node') for c in n.findall(GN + 'graph/' + GN + 'node')}
+    by_id = {n.get('id'): n for n in root.iter(GN + 'node')}
+    is_comp = lambda n: realizer(n) is not None and realizer(n).tag == YN + 'GroupNode'   # a group with no SBGN kind: a compartment
+
+    def own_props(n, gn, data):
+        out, up = [], outer.get(n.get('id'))
+        while up and not is_comp(by_id[up]):
+            up = outer.get(up)
+        if up and label.get(up):
+            out.append(['Compartment', label[up]])
+        marks = [icons.get(l.get('iconData'), ('', '')) for l in gn.findall(YN + 'NodeLabel') if l.get('iconData')]
+        for kind, name in (('StateVariable', 'States'), ('UnitOfInformation', 'Units')):
+            vs = [t for k, t in marks if k == kind and t]
+            if vs:
+                out.append([name, ', '.join(vs)])
+        notes = data.get('Description') or data.get('description') or data.get('Notes') or ''
+        if notes.strip():
+            out.append(['Notes', notes.strip()])
+        return out
     nodes, procs = [], set()
     for n in root.iter(GN + 'node'):
         data = {keys.get(d.get('key')): (d.text or '').strip() for d in n.findall(GN + 'data') if d.get('key') in keys}
         gn = realizer(n)
         if gn is None:
             continue
-        kind = (gn.get('configuration') or '').replace('com.yworks.sbgn.', '')
+        kind = (gn.get('configuration') or '').replace('com.yworks.sbgn.', '') or ('Compartment' if is_comp(n) else '')
         geo = gn.find(YN + 'Geometry')
         x, y, w, h = (float(geo.get(a)) for a in ('x', 'y', 'width', 'height'))
         if kind in PROCESSES:   # every process clickable, its lines lit; with references also cited in the panel
@@ -188,7 +214,10 @@ def graphml(src, out_svg, sbgn=False, images=None):   # images: the SBGN-ML file
                                  [round(w, 1), round(h, 1), turns.get(nid, 0)], data.get('Evidence', '')))
             continue
         own = {f: data[f] for f in FIELDS if data.get(f)}
-        if not own:
+        if not own:   # no identifiers: its kind, its name and what the file holds, nothing looked up
+            if label.get(n.get('id')) and kind not in ('EmptySet', 'SourceAndSink', 'Operator', 'StateVariable', 'UnitOfInformation'):
+                nodes.append({'label': label[n.get('id')], 'class': kind, 'box': [round(x + tx, 1), round(y + ty, 1), round(w, 1), round(h, 1)],
+                              'props': own_props(n, gn, data)})
             continue
         node = {'label': first_label(gn), 'class': kind, 'box': [round(x + tx, 1), round(y + ty, 1), round(w, 1), round(h, 1)],
                 'props': record(own)}
@@ -239,6 +268,8 @@ CLASS = {'PROTEIN': 'Macromolecule', 'RECEPTOR': 'Macromolecule', 'ION_CHANNEL':
          'DRUG': 'SimpleChemical', 'GENE': 'NucleicAcidFeature', 'RNA': 'NucleicAcidFeature',
          'ANTISENSE_RNA': 'NucleicAcidFeature', 'COMPLEX': 'Complex', 'PHENOTYPE': 'Phenotype',
          'UNKNOWN': 'UnspecifiedEntity', 'DEGRADED': 'SourceAndSink'}
+# the kinds CellDesigner has and SBGN draws as another (cdrender's data-k on the editor's drawing, the same codes)
+OWN_KIND = ('RECEPTOR', 'ION_CHANNEL', 'TRUNCATED', 'ION', 'DRUG', 'RNA', 'ANTISENSE_RNA')
 
 
 COMPOUND = re.compile(r'(?:urn:miriam:|identifiers\.org/)(?:obo\.chebi|chebi|pubchem\.compound|kegg\.compound|drugbank)[:/]', re.I)
@@ -287,8 +318,11 @@ def celldesigner(src, out_svg):
     open(out_svg, 'w', encoding='utf-8').write(svg)
     model = etree.parse(src).getroot().find(S + 'model')
     species = {}
+    ptype = {p.get('id'): p.get('type') for p in model.iter(C + 'protein')}   # a receptor is class PROTEIN with type RECEPTOR
     for s in list(model.iter(S + 'species')) + list(model.iter(C + 'species')):
         cls = s.findtext('.//' + C + 'class') or ''
+        if cls == 'PROTEIN' and ptype.get(s.findtext('.//' + C + 'proteinReference') or '') in OWN_KIND:
+            cls = ptype[s.findtext('.//' + C + 'proteinReference')]
         props = collections.defaultdict(list)
         for ns, i in miriam(s):
             if ns in ('obo.chebi', 'chebi') and not i.upper().startswith('CHEBI:'):
@@ -300,9 +334,60 @@ def celldesigner(src, out_svg):
             cls = 'UNKNOWN'   # a drug with no compound identifier, as cdrender draws it (drawnAs, the master)
         species[s.get('id')] = {'label': name(s.get('name')), 'class': CLASS.get(cls, cls),
                                 'props': record({f: ', '.join(props[f]) for f in FIELDS if f in props}) if props else []}
-    nodes = [{'label': species[a['species']]['label'], 'class': species[a['species']]['class'], 'box': a['box'],
-              'props': species[a['species']]['props']}
-             for a in hits['aliases'] if species.get(a['species'], {}).get('props')]
+        if cls in OWN_KIND:
+            species[s.get('id')]['kind'] = cls   # CellDesigner's own kind, named in the heading (atlas-app.html kindHead)
+    # what the file itself holds for a species with no identifiers (own_cd): its compartment (a member's: its complex's),
+    # its sites' states with the residues' names, its structural state, its notes; nothing looked up
+    comp_name = {c.get('id'): name(c.get('name')) for c in model.iter(S + 'compartment')}
+    elems = {s.get('id'): s for s in list(model.iter(S + 'species')) + list(model.iter(C + 'species'))}
+    residues = {(p.get('id'), r.get('id')): name(r.get('name')) for p in model.iter(C + 'protein') for r in p.iter(C + 'modificationResidue')}
+
+    def comp_of(sid, depth=0):
+        s = elems.get(sid)
+        if s is None or depth > 20:
+            return ''
+        if s.get('compartment'):
+            return comp_name.get(s.get('compartment'), '')
+        return comp_of((s.findtext('.//' + C + 'complexSpecies') or '').strip(), depth + 1)
+
+    def notes_of(e):
+        n = e.find(S + 'notes')
+        if n is None:
+            n = e.find('.//' + C + 'notes')
+        lines = [' '.join(t.split()) for t in ('\n'.join(n.itertext()) if n is not None else '').splitlines()]
+        return ' '.join(t for t in lines if t and not re.match(r'(Glyph|Z-Index):', t))   # MINERVA's drawing keys are no notes
+
+    def own_cd(sid):
+        s, out = elems[sid], []
+        if comp_of(sid) and comp_of(sid) != 'default':
+            out.append(['Compartment', comp_of(sid)])
+        ident = s.find('.//' + C + 'speciesIdentity')
+        if ident is not None:
+            ref = (ident.findtext(C + 'proteinReference') or '').strip()
+            sites = [' '.join(x for x in (residues.get((ref, m.get('residue')), ''), m.get('state') or '') if x)
+                     for m in ident.iter(C + 'modification')]
+            if [x for x in sites if x]:
+                out.append(['States', ', '.join(x for x in sites if x)])
+            st = ident.find(C + 'state/' + C + 'structuralState')
+            if st is not None and st.get('structuralState'):
+                out.append(['Structural state', st.get('structuralState')])
+        if notes_of(s):
+            out.append(['Notes', notes_of(s)])
+        return out
+    nodes = [dict({'label': species[a['species']]['label'], 'class': species[a['species']]['class'], 'box': a['box'],
+                   'props': species[a['species']]['props'] or own_cd(a['species'])},
+                  **({'kind': species[a['species']]['kind']} if 'kind' in species[a['species']] else {}))
+             for a in hits['aliases'] if a['species'] in species and (species[a['species']]['props'] or
+                                                                     (species[a['species']]['label'] and species[a['species']]['class'] != 'SourceAndSink'))]
+    # compartments, clicked on their outline (the viewer's pick): their name and notes
+    for ca in model.iter(C + 'compartmentAlias'):
+        b, cid = ca.find(C + 'bounds'), ca.get('compartment')
+        if b is None or not comp_name.get(cid) or comp_name.get(cid) == 'default':
+            continue
+        c = next((c for c in model.iter(S + 'compartment') if c.get('id') == cid), None)
+        nodes.append({'label': comp_name[cid], 'class': 'Compartment',
+                      'box': [round(float(b.get(k)), 1) for k in ('x', 'y', 'w', 'h')],
+                      'props': [['Notes', notes_of(c)]] if c is not None and notes_of(c) else []})
     alias_name = {a['id']: species.get(a['species'], {}).get('label', '') for a in hits['aliases']}
     sinks = {sp['label'] for sp in species.values() if sp['class'] == 'SourceAndSink'}
     sp_name = lambda e: species.get(e.get('species') or e.get('reactant') or e.get('product') or '', {}).get('label') \
@@ -612,7 +697,8 @@ def every_id():
 
 def moved():
     # map-ids/moved.tsv of the data repository (two columns, old and new; book/map-ids-book/build.md, piece 4c): the IDs
-    # maps and folders had before, each to the ID it has now, a list no line is ever taken out of; each line points at today's ID and is pointed again by script when that ID moves. Published
+    # maps and folders had before (an old ID, or an old address of a map's file name: small letters, digits, hyphens),
+    # each to the ID it has now, a list no line is ever taken out of; each line points at today's ID and is pointed again by script when that ID moves. Published
     # as atlas-data/moved.json ({old: new}), which the page reads only for an address whose ID no map or folder has.
     # Refused: an old ID that a row of places.tsv holds now (it would name two things), a new ID no row holds (each
     # line points straight at today's ID, no chains), an old ID given twice. A row deleted forever still counts as
@@ -627,7 +713,7 @@ def moved():
         if not l.strip():
             continue
         c = l.split('\t')
-        if len(c) < 2 or not re.match(r'^[0-9a-z]{6,}$', c[0]) or not re.match(ID_FORM, c[1]):
+        if len(c) < 2 or not re.match(r'^[0-9a-z][0-9a-z-]*$', c[0]) or not re.match(ID_FORM, c[1]):
             bad.append('line %d: not an old and a new ID' % k)
         elif c[0] in live:
             bad.append('line %d: %s is a map or folder ID today' % (k, c[0]))
@@ -1099,7 +1185,61 @@ def private(out):
     open(sp, 'w').write(stamp + '\n')
     db.stale.clear()   # its warnings name maps
     db.save()
-    print('private maps: %d files, click data made for %d, %d not drawn, %d removed' % (len(files), drew, failed, len(gone)))
+    n, parts = pack(out, ad)
+    print('private maps: %d files, click data made for %d, %d not drawn, %d removed; pack: %d files in %d parts' % (len(files), drew, failed, len(gone), n, parts))
+
+
+PACK_PART = 20e6   # bytes of a pack part, at most about (GitHub gives a blob raw up to 100 MB)
+
+
+def pack(out, ad):
+    # The owner's first opening of the GitHub tab in bulk (own.js privPack): every file the page reads for the owner's
+    # maps (maps/<id>.<map ending>, maps/<id>.md, maps/extra/<id>/<file>, the click data atlas-data/<id>.<sha>.json) in
+    # a few JSON files of about PACK_PART bytes, OUT/pack/part-NN.json, {"t": {blob sha: text}, "b": {blob sha: base64}}
+    # (text when the bytes are UTF-8 with no byte order mark, else base64), and OUT/pack/index.json {"parts": {name:
+    # [blob shas]}}. Keyed by the git blob sha of each file, so a pack some saves old is still right for every file it
+    # holds; the page reads a part only when it lacks many of its files (a first opening), and a file changed since is
+    # read by itself. The click data kept in its own parts, then the pages and maps, then the extras, each in the order
+    # of their paths, so a save changes one part; the pictures of maps/glyphs/ last, named in index.json's "glyphs" (a
+    # first opening draws the maps that show them). Written again whole each time; the same files give the same bytes
+    import base64
+    pd = os.path.join(out, 'pack')
+    shutil.rmtree(pd, ignore_errors=True)
+    os.makedirs(pd)
+    md = os.path.join(ROOT, 'maps')
+    groups = [sorted(os.path.join(ad, f) for f in os.listdir(ad) if f.endswith('.json')),
+              sorted(f for f in glob.glob(os.path.join(md, '*')) if os.path.isfile(f) and (a_map(f) or f.endswith('.md'))),
+              sorted(f for f in glob.glob(os.path.join(md, 'extra', '*', '*')) if os.path.isfile(f)),
+              sorted(f for f in glob.glob(os.path.join(md, 'glyphs', '*')) if os.path.isfile(f))]
+    index, n, seen, glyphs = {}, 0, set(), []
+    for gi, g in enumerate(groups):
+        cur, size = None, 0
+        for f in g:
+            data = open(f, 'rb').read()
+            sha = hashlib.sha1(b'blob %d\0' % len(data) + data).hexdigest()
+            if sha in seen:
+                continue
+            seen.add(sha)
+            if gi == 3:
+                glyphs.append(sha)
+            if cur is None or size + len(data) > PACK_PART:
+                cur, size = {'t': {}, 'b': {}}, 0
+                name = 'part-%02d.json' % (len(index) + 1)
+                index[name] = cur
+            try:
+                t = data.decode('utf-8')
+                if t.startswith('\ufeff'):
+                    raise ValueError
+                cur['t'][sha] = t
+            except ValueError:
+                cur['b'][sha] = base64.b64encode(data).decode()
+            size += len(data)
+            n += 1
+    for name, cur in index.items():
+        json.dump(cur, open(os.path.join(pd, name), 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'), sort_keys=True)
+    json.dump({'parts': {k: sorted(list(v['t']) + list(v['b'])) for k, v in index.items()}, 'glyphs': sorted(glyphs)}, open(os.path.join(pd, 'index.json'), 'w'),
+              separators=(',', ':'), sort_keys=True)
+    return n, len(index)
 
 
 def main():

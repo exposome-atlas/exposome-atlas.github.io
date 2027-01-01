@@ -14,8 +14,10 @@
 //   groups:  an HGNC gene group's name (the family rule of layer 2)
 //   chebi-groups:  a chemical's charged forms joined (ChEBI's conjugate acid, conjugate base, tautomer): the neutral
 //                  entry's number (empty where none has charge 0), the group's numbers
-//   rhea:  a reviewed human UniProt accession, the ChEBI numbers of its catalysed Rhea reactions' participants, side
-//          metabolites left out
+//   rhea:  a reviewed human UniProt accession, its gene, the ChEBI numbers of its catalysed Rhea reactions' participants,
+//          side metabolites left out, and those reactions' numbers (Rhea's master reactions), each followed by > or <
+//          where UniProt names its physiological direction (left to right, right to left)
+//   rhea-reactions:  a Rhea master reaction's number, its equation, the ChEBI numbers of its left and of its right side
 //   side:  a side metabolite's ChEBI number, its name (never evidence for layer 2's reaction tiers)
 // Reads no network and names no page: the tables come in as text, from the site or from a test's folder.
 'use strict';
@@ -98,7 +100,8 @@ function chebiGroupsIndex(text) {
   P.rows.forEach(function (f) { var g = { neutral: f[1], all: f[2] || [] }; ix.rows++; g.all.forEach(function (c) { ix.of[c] = g; }); });
   return ix;
 }
-function rheaIndex(text) { var P = parse(text), ix = { head: P.head, of: {}, rows: 0 }; P.rows.forEach(function (f) { ix.of[f[0]] = f[2] || []; ix.rows++; }); return ix; }
+function rheaIndex(text) { var P = parse(text), ix = { head: P.head, of: {}, rx: {}, gene: {}, rows: 0 }; P.rows.forEach(function (f) { ix.of[f[0]] = f[2] || []; ix.rx[f[0]] = f[3] || []; ix.gene[f[0]] = f[1]; ix.rows++; }); return ix; }
+function rheaReactionsIndex(text) { var P = parse(text), ix = { head: P.head, of: {}, rows: 0 }; P.rows.forEach(function (f) { ix.of[f[0]] = { eq: f[1], left: f[2] || [], right: f[3] || [] }; ix.rows++; }); return ix; }
 function sideIndex(text) { var P = parse(text), ix = { head: P.head, of: {}, rows: 0 }; P.rows.forEach(function (f) { ix.of[f[0]] = f[1]; ix.rows++; }); return ix; }
 function writeList(rows, h, fields) { return head(h) + rows.map(function (r) { return line(fields.map(function (k) { return r[k]; })); }).join('\n') + '\n'; }
 
@@ -123,9 +126,50 @@ function index(texts, pairs) {
     goCc: t['go-cc'] != null ? namedIndex(t['go-cc']) : null, goBp: t['go-bp'] != null ? namedIndex(t['go-bp']) : null,
     complexes: t.complexes != null ? complexIndex(t.complexes) : null,
     groups: t.groups != null ? groupsIndex(t.groups) : null, chebiGroups: t['chebi-groups'] != null ? chebiGroupsIndex(t['chebi-groups']) : null,
-    rhea: t.rhea != null ? rheaIndex(t.rhea) : null, side: t.side != null ? sideIndex(t.side) : null,
+    rhea: t.rhea != null ? rheaIndex(t.rhea) : null, rheaReactions: t['rhea-reactions'] != null ? rheaReactionsIndex(t['rhea-reactions']) : null, side: t.side != null ? sideIndex(t.side) : null,
     learned: t.learned != null || pairs ? learnedIndex(t.learned || '', pairs) : null };
 }
 
-module.exports = { writeHgnc: writeHgnc, writeNamed: writeNamed, writeComplexes: writeComplexes, writeList: writeList, learnedRows: learnedRows, parse: parse, index: index, stem: stem,
-  NAMES: ['hgnc', 'chebi', 'go-cc', 'go-bp', 'complexes', 'groups', 'chebi-groups', 'rhea', 'side', 'learned'] };
+// the tables an item's identifiers came from, as Annotate's notes line names them, so a map traces the data that
+// annotated it: 'HGNC <date>', 'UniProt <release>' (a release named so, as 2026_04), joined by ', '. keys: what was written
+// (db:id); kind: the item's (a compartment's GO from the cellular component table); tier: layer 2's (learned names, a
+// reaction's Rhea, charged forms); ix: index() of the tables in use
+var FROM = { hgnc: 'hgnc', 'hgnc.symbol': 'hgnc', uniprot: 'hgnc', ncbigene: 'hgnc', ensembl: 'hgnc', refseq: 'hgnc', ec: 'hgnc', 'ec-code': 'hgnc',
+  chebi: 'chebi', complexportal: 'complexes' };
+function sourcesOf(keys, kind, tier, ix) {
+  var want = [], out = [];
+  (keys || []).forEach(function (k) {
+    var db = String(k).split(':')[0].toLowerCase(), t = db === 'go' ? (kind === 'compartment' ? 'goCc' : 'goBp') : FROM[db];
+    if (t && want.indexOf(t) < 0) want.push(t);
+  });
+  if (tier === 'learned') want.push('learned');
+  if (tier === 'reaction') want.push('rhea');
+  if (tier === 'charged') want.push('chebiGroups');
+  want.forEach(function (t) {
+    var h = ix && ix[t] && ix[t].head;
+    if (!h || !h.date) return;
+    var name = t === 'learned' ? 'learned names' : t === 'rhea' ? 'UniProt' : h.source;
+    var s = name + ' ' + (/^\d{4}_\d\d$/.test(h.release || '') ? h.release : h.date);
+    if (out.indexOf(s) < 0) out.push(s);
+  });
+  return out.join(', ');
+}
+
+// the text of Find's circled i: each source's release in tables.json (about), the tables Annotate makes itself left out,
+// one over 12 months before today (YYYY-MM-DD) marked
+function datesLine(about, today) {
+  var T = (about && about.tables) || {}, seen = [], out = [];
+  Object.keys(T).forEach(function (n) {
+    var t = T[n];
+    if (!t.source || t.source === 'Annotate' || !t.date) return;
+    var uni = /^\d{4}_\d\d$/.test(t.release || ''), s = t.source + (uni ? (/UniProt/.test(t.source) ? ' ' : ', released with UniProt ') + t.release + ' of ' + t.date : ' of ' + t.date);   // Rhea names no release of its own: UniProt's, said so
+    if (seen.indexOf(s) >= 0) return;
+    seen.push(s);
+    var old = today && (Date.parse(today) - Date.parse(t.date)) / 864e5 > 365;
+    out.push(s + (old ? ' (over a year old)' : ''));
+  });
+  return out.length ? 'Names are matched against tables kept on this site: ' + out.join(', ') + '.' : '';
+}
+
+module.exports = { sourcesOf: sourcesOf, datesLine: datesLine, writeHgnc: writeHgnc, writeNamed: writeNamed, writeComplexes: writeComplexes, writeList: writeList, learnedRows: learnedRows, parse: parse, index: index, stem: stem,
+  NAMES: ['hgnc', 'chebi', 'go-cc', 'go-bp', 'complexes', 'groups', 'chebi-groups', 'rhea', 'rhea-reactions', 'side', 'learned'] };
