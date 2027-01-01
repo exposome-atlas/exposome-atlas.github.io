@@ -74,7 +74,7 @@ function failed(where, e) { var l = self.__failures || (self.__failures = []); i
       cdp = (window.cdrender ? Promise.resolve() : script('cdrender')).then(function () { return window.cd_edit ? null : script('cd_edit'); })
         .then(function () { return window.cd_make ? null : script('cd_make').catch(function (e) { failed("celldesigner.js cdpy", e); }); })
         .then(function () { cdJs = window.cd_edit; cdMk = window.cd_make || null; if (cdMk) cdCheck(); return cdJs; });
-      cdp.catch(function (e) { cdp = null; if (on || !warming) warn('Part of the editor did not load (CellDesigner renderer). Reload the page.'); console.warn(e); });
+      cdp.catch(function (e) { cdp = null; if (on || !warming) warn('Part of the editor did not load. Reload the page (CellDesigner renderer).'); console.warn(e); });
       return cdp;
     }
     // MINERVA's pictures ('Glyph: glyphs/x.png' in a compartment's, a species' or a layer text's notes), drawn by cdrender
@@ -532,9 +532,9 @@ function failed(where, e) { var l = self.__failures || (self.__failures = []); i
           took: function (t, g) { if (cdAhead && cdAhead[0] === g) cdRemember(t, g, cdAhead[1]); },   // filed under the holds it was made with
           draw: function (t, g) { cdPicMiss = false; var q = cdDraw(t, g, false); return { cd: true, base: t, text: g, q: q, block: gridBlock(), miss: cdPicMiss }; },   // miss: drawn before its pictures were read
           keeper: function () { return function (t, g, svg) { cdRemember(t, g); return { cd: true, base: t, text: g, q: [svg, t, g] }; }; } },
-        kind: function (n) {   // its species class, a logic gate's kind, or compartment
+        kind: function (n) {   // its kind as drawn (a species class, a protein's type: receptor, ion channel, truncated; cdrender kindOf), a logic gate's kind, or compartment
           if (/\|g\d*$/.test(n.id)) { var g = cdGateOf(nodes2.indexOf(n)); return g ? 'gate ' + g.kind : null; }
-          var c = cdClsOf(n.id); return c ? c[0] : n.comp ? 'compartment' : null; },
+          var c = cdClsOf(n.id); return c ? c[2] : n.comp ? 'compartment' : null; },
         lineKind: cdLineKind,
         ownName: cdNameOf, rename: cdRename, nameable: function () { return !!cdMk; },   // names read from and written into its file
         mapItems: cdBgItems };   // empty map space's items of its own (core.js m2EditMapItems): MINERVA's background pictures

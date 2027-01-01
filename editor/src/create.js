@@ -218,7 +218,7 @@ function failed(where, e) { var l = self.__failures || (self.__failures = []); i
     // has no choice of its own. A page without it (an older page with this editor): none ticked
     var NT0;
     function nt() { return V.notation || NT0 || (NT0 = { val: { sbgn: false, rn: true, cdc: false, prot: false, bind: false, clone: false, sitesShown: false }, preset: 'Default' }); }
-    function strictWhy() { return within().sbgn && !mapStrict() ? 'Strict SBGN is set in Settings, Environment' : 'Strict SBGN is ticked in the palette'; }
+    function strictWhy() { return within().sbgn && !mapStrict() ? 'Strict SBGN is set in Settings, Preset' : 'Strict SBGN is ticked in the palette'; }
     function redWhy() { return 'Process Description only is ticked in the panel'; }
     // Strict SBGN, unticked by default (per map in this browser, `sbgn`): ticked, what is drawn from then on keeps to the
     // SBGN specification of the map's own notation alone (mapLang; notation.js, the set strict), whatever palette tab is
@@ -395,7 +395,7 @@ function failed(where, e) { var l = self.__failures || (self.__failures = []); i
       if (now.pdKind && pre && pre.lang !== 'af' && (now.delays || 0) > (pre.delays || 0)) return 'A Process Description map takes no delay, so it was undone.';
       if ((w.sbgn || mapStrict()) && grew('sbgn')) return 'Not under Strict SBGN: this change adds what SBGN ' + (now.lang === 'af' ? 'Activity Flow' : 'Process Description') + ' does not allow, so it was undone.';
       if (mapPdo() && grew('pdo')) return 'Not under Process Description only: this change adds a line between entities (reduced notation), so it was undone.';
-      if ((w.cdc || mapCdc()) && grew('cdc')) return 'Not under CellDesigner compatible: this change adds what CellDesigner cannot hold, so it was undone.';
+      if ((w.cdc || mapCdc()) && grew('cdc')) return 'Undone: CellDesigner cannot hold this change (CellDesigner compatible is ticked).';
       return null;
     }];
     }
@@ -464,8 +464,8 @@ function failed(where, e) { var l = self.__failures || (self.__failures = []); i
       '<div class="m2-ed-pfoldin" hidden>' +
       // the limits first, in Settings’ order (Strict SBGN, CellDesigner compatible, Process Description only), with the
       // line naming what breaks one; under a line the map’s drawing choices, in Settings’ New maps order
-      '<div class="m2-ed-pblk m2-ed-psbgn">' + palTip('<label class="m2-ed-phyb" title="Ticked, new drawing keeps to SBGN alone. Unticked, also what goes beyond it."><input type="checkbox" data-pair="sbgn"><span>Strict SBGN</span></label>', 'Strict SBGN', INFO.sbgnPd) + '</div>' +
-      '<div class="m2-ed-pblk m2-ed-pcdc">' + palTip('<label class="m2-ed-phyb" title="Ticked, only what CellDesigner and MINERVA can hold. Unticked, also tags, submap terminals, demerging arcs and Activity Flow delays."><input type="checkbox" data-pair="cdc"><span>CellDesigner compatible</span></label>', 'CellDesigner compatible', INFO.cdc) + '</div>' +
+      '<div class="m2-ed-pblk m2-ed-psbgn">' + palTip('<label class="m2-ed-phyb" title="Ticked, new drawing keeps to SBGN: no reduced notation, no gate with several lines out, no equivalence operator on an Activity Flow map, and no Put on line, Make a circle or Add circle."><input type="checkbox" data-pair="sbgn"><span>Strict SBGN</span></label>', 'Strict SBGN', INFO.sbgnPd) + '</div>' +
+      '<div class="m2-ed-pblk m2-ed-pcdc">' + palTip('<label class="m2-ed-phyb" title="Ticked, only what CellDesigner and MINERVA can hold: no tags, submap terminals, gates with several lines out, or delays on an Activity Flow map."><input type="checkbox" data-pair="cdc"><span>CellDesigner compatible</span></label>', 'CellDesigner compatible', INFO.cdc) + '</div>' +
       '<div class="m2-ed-pblk m2-ed-pstrict">' + palTip('<label class="m2-ed-phyb" title="Ticked, a modulation or a logic gate\u2019s output ends on a process only. Unticked (the default), it may also end on an entity (reduced notation)."><input type="checkbox" data-pair="rn"><span>Process Description only</span></label>', 'Process Description only', INFO.strict) + '</div>' +
       '<div class="m2-ed-plim" hidden></div>' +
       '<div class="m2-ed-pfsep"></div>' +
@@ -798,7 +798,7 @@ function failed(where, e) { var l = self.__failures || (self.__failures = []); i
         if ('cdc' in v && v.cdc !== (p[1] === 'cdc')) return false;
         return Object.keys(p[2]).every(function (k) { return !(k in v) || v[k] === !!p[2][k]; });
       })[0];
-      pal.querySelector('.m2-ed-pfoldv').textContent = hit ? hit[0] : 'Custom';
+      pal.querySelector('.m2-ed-pfoldv').textContent = 'Preset: ' + (hit ? hit[0] : 'Custom');
     }
     // a limit Environment holds (the table's set): the map's own tick shown ticked and pale, its hover saying where it is set;
     // the file's own choice unchanged
@@ -873,7 +873,7 @@ function failed(where, e) { var l = self.__failures || (self.__failures = []); i
     pal.querySelector('.m2-ed-psites input').addEventListener('change', function (e) { e.target.blur(); if (shared.F.sites) shared.F.sites.set(e.target.checked, sitesH()); shared.palShown = null; palShow(); paint(); });   // one undo step of the map
     pal.querySelector('.m2-ed-pclone input[type="checkbox"]').addEventListener('change', function (e) {
       var v = e.target.checked; e.target.blur();
-      if (sbNotationSet('clones', v) && !v && sbgnSet()) warn('Strict SBGN asks for a clone marker on a glyph drawn more than once.');
+      if (sbNotationSet('clones', v) && !v && sbgnSet()) warn('Clone markers hidden. Strict SBGN asks for them on a glyph drawn more than once.');
       palShow(); paint();
     });
     var ccText = pal.querySelector('.m2-ed-pccol input[type="text"]'), ccPick = pal.querySelector('.m2-ed-pccol input[type="color"]'), ccTr = pal.querySelector('.m2-ed-pccol input[type="number"]');
@@ -911,7 +911,11 @@ function failed(where, e) { var l = self.__failures || (self.__failures = []); i
     function palSync() { var id = palId(); if (id !== palMap) { palMap = id; palSet = palFor(); var pf = protFile(); protOn = pf == null ? nt().val.prot : pf; shared.palShown = null; palFill(); } }   // none or mixed: Settings, Notation   // only when the map changes (palShow runs on every paint)
     function __run21() {   // run at start, in order (__start)
     box.querySelector('.m2-ed-tools').insertAdjacentElement('afterend', pal);
+    lvlNote = document.createElement('p'); lvlNote.className = 'm2-set-note m2-ed-lvl'; lvlNote.hidden = true;   // a map edited for its layout alone (V.level: an SBML model, a site's edit="layout"): said once, where the palette would be
+    lvlNote.textContent = 'Only the layout is edited here: nodes, lines and compartments move; names and the model stay as they are.';
+    pal.insertAdjacentElement('afterend', lvlNote);
     }
+    var lvlNote;
     function palShow() {
       if (!on && V.grid.classList.contains('m2-ed-between')) return;   // another map being opened for editing: the palette and the map's rows stay as they are until editing is on it (core.js between), so the same setup does not blink
       var cdp_ = cdPal(), show = palOn() || cdp_, only = !show && sitesOnly();   // a CellDesigner map: its own set (cdcreate.js)
@@ -920,6 +924,7 @@ function failed(where, e) { var l = self.__failures || (self.__failures = []); i
       else if (only) sitesFill();
       pal.classList.toggle('m2-ed-ponly', only);
       pal.hidden = !show && !only;
+      if (lvlNote) lvlNote.hidden = !(on && V.current === map && V.level === 'layout');
       pmap.hidden = !show || !!(shared.selN.length || shared.selE.length || shared.selP.length || shared.svSel) || ownSels.some(function (f) { return f(); });   // only while nothing is selected (a part's own element neither)
       if (pmap.hidden) ddClose();
       if (!show) tool = null;
@@ -1474,11 +1479,16 @@ function failed(where, e) { var l = self.__failures || (self.__failures = []); i
           var j = svList(nodes2.findIndex(function (n) { return n.id === aid; })).map(function (q) { return q[3]; }).indexOf(UI);
           if (j >= 0) typeIn(aid, j, !ui);   // made for this: gone again when nothing is typed
         };
-        var texts = [[ut ? 'Edit unit of information text' : 'Add unit of information text', typeT]];
+        // its unit's text worded as PD's unit items (Add, Edit, Remove unit of information); its kind under Change identity,
+        // as a PD entity's and a CellDesigner species' (core.js kindWindow): Activity (no unit: a protein's) and the five
+        // with their unit, its own greyed
+        var texts = [[ut ? 'Edit unit of information' : 'Add unit of information', typeT]];
         if (au === 'nucleic acid feature') NAF_CT.forEach(function (c) { if (ut !== c[0]) texts.push(['Unit of information ' + c[0], setT(c[0])]); });
-        if (ut) texts.push(['Remove unit of information text', setT(null)]);
-        return sbJs.UNITS.filter(function (u) { return u !== au && ACT_NAME[u]; }).map(function (u) { return ['Make ' + ACT_NAME[u], setU(u)]; })
-          .concat(au ? [['Remove unit of information', setU('')]] : []).concat(texts);
+        if (ut) texts.push(['Remove unit of information', setT(null)]);
+        var kinds = [''].concat(sbJs.UNITS.filter(function (u) { return u && ACT_NAME[u]; }));
+        return [['Change identity', subItem(function (r, done) {
+          return kindWindow(r, kinds.map(function (u) { var nm = u ? ACT_NAME[u] : 'activity'; return { name: nm[0].toUpperCase() + nm.slice(1), own: u === au, go: setU(u) }; }), done);
+        })]].concat(texts);
       }
       var gc = k >= 0 && nodes2[k].shape.kind === 'Operator' ? sbJs.classOf(srcEd(), nodes2[k].id) : '';
       if (/^(and|or|not)$/.test(gc) && selMany(k)) return null;   // a gate's kind rests on its own inputs: one gate at a time
@@ -1981,8 +1991,19 @@ function failed(where, e) { var l = self.__failures || (self.__failures = []); i
     function setName(id, v) {
       if (shared.F.rename) { shared.F.rename(id, v); return; }   // a format's own writing (CellDesigner: into its file)
       if (!shared.F.nameable(id)) return;   // a GraphML map's label written as it stands; an SBGN-ML glyph's when its class takes a name
-      var t2 = sbJs.label(shared.text, id, v);
+      var t2 = roomForName(sbJs.label(shared.text, id, v), id, v);
       commit(t2, { name: 'name', ids: [id], then: function () { svJoin(id); }, quiet: true });
+    }
+    // a simple chemical still a circle of its made size (40, sbgn_edit SIZE), named for the first time: widened round its
+    // centre to the width Standard sizes gives its name (sbgn_edit nameFits: the name at NAME_FONT on one line), drawn as
+    // SBGN's stretched circle, its height kept, in the name's own undo step; a name that fits keeps the circle, one sized
+    // or named before keeps its box
+    function roomForName(t, id, v) {
+      var i = nodes2.findIndex(function (n) { return n.id === id; });
+      if (i < 0 || nodes2[i].shape.kind !== 'SimpleChemical' || nameOf(i).trim() || !v || !sbJs.nameFits) return t;
+      var b = boxOf(i), w = sbJs.nameFits(v);
+      if (Math.abs(b[2] - 40) > 0.01 || Math.abs(b[3] - 40) > 0.01 || w <= b[2]) return t;
+      return sbJs.resize(t, id, [b[0] + b[2] / 2 - w / 2, b[1], w, b[3]]);
     }
     // Name by members: a complex named by its members' names joined by colons (A:B, CellDesigner's usual name for
     // a complex), in reading order (rows from the top, each from the left); a member complex with no name gives its own

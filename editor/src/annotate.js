@@ -76,11 +76,20 @@ function planProcs(fmt, ids, procs, list, I) {
 // fmt: the map's format object; ids: the nodes' ids (null: the whole map); warn: the editor's word by the pointer
 function annotate(fmt, ids, warn) {
   if (!fmt || !fmt.ids || !fmt.ids.items) return Promise.resolve(false);
+  // a run that writes nothing says why by the pointer: an Activity Flow map's activities (no entity to read), nothing here, no
+  // name matched, everything already held
+  var say = function (t) { if (warn) warn(t); return false; }, af = !!(fmt.ids.af && fmt.ids.af());
+  var AF = 'Nothing annotated. (Annotate reads entities and compartments; an Activity Flow map\'s activities are left as they are.)';
+  if (af && !(fmt.ids.items(ids || null) || []).length) return Promise.resolve(say(AF));
   return tables().then(function (I) {
-    var procs = fmt.ids.procs ? fmt.ids.procs() : [], list = plan(fmt.ids.items(ids || null) || [], procs, I);
+    var items = fmt.ids.items(ids || null) || [], procs = fmt.ids.procs ? fmt.ids.procs() : [], list = plan(items, procs, I);
     var all = list.concat(planProcs(fmt, ids, procs, list, I));
-    return all.length ? fmt.ids.writeAll(all) : false;
-  }, function () { if (warn) warn('Annotate needs its name tables; not reached.'); return false; });
+    if (all.length) return fmt.ids.writeAll(all);
+    if (!items.length && !procs.length) return say('Nothing annotated. (No entity or compartment here.)');
+    return say(af ? AF
+      : items.some(function (it) { return it.kind !== 'complex' && !(it.keys || []).length; }) ? 'Nothing annotated. Find in an element\'s Properties searches further. (No name matched the site\'s tables.)'
+        : 'Nothing annotated. (Every element already holds identifiers.)');
+  }, function () { return say('Nothing annotated. Check the connection and try again (the name tables did not load).'); });
 }
 // Find in Properties (renderers/annotation/find.js): what the name gives one element, the whole map read for the
 // reaction check and the learned names joined by the map's own pairs (the element's own left out). Resolves to
@@ -97,7 +106,7 @@ function findFor(fmt, id, text, warn) {
     var same = [];   // the format's other boxes of the same name and kind with no identifiers (fmt.ids.twins: SBGN-ML)
     if (fmt.ids.twins && item.label) items.forEach(function (it) { if (it !== item && it.kind === item.kind && !(it.keys || []).length && it.label && it.label.replace(/\s+/g, ' ').trim().toLowerCase() === item.label.replace(/\s+/g, ' ').trim().toLowerCase()) same.push(it.id); });
     return { res: res, item: item, same: same };
-  }, function () { if (warn) warn('Find needs its name tables; not reached.'); return null; });
+  }, function () { if (warn) warn('Find not run. Check the connection and try again (the name tables did not load).'); return null; });
 }
 // what Find writes, one undo step: the sure answer with Annotate's notes line; a row picked (or a family's rows ticked:
 // one as that protein, two or more each under hasVersion) with no mark, replacing what the element held of its kind
@@ -156,7 +165,7 @@ function findProc(fmt, pid, have, warn) {
     var p = fmt.ids.procs().filter(function (q) { return q.id === pid; })[0];
     if (!p) return null;
     return PR.find(PR.keyed([p], fmt.ids.items(null) || [])[0], I, have);
-  }, function () { if (warn) warn('Find needs its name tables; not reached.'); return null; });
+  }, function () { if (warn) warn('Find not run. Check the connection and try again (the name tables did not load).'); return null; });
 }
 // the text of Find's circled i (tables.js datesLine), tables.json read alone, once a page; '' when it was not reached
 var datesText;

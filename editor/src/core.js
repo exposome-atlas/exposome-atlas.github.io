@@ -462,15 +462,23 @@ function failed(where, e) { var l = self.__failures || (self.__failures = []); i
     // repository not found with this token), 'net' (GitHub not reached, 5xx), kept: the browser's copy shown }. Said as the
     // list's first line, so the GitHub tab is never a bare No match (the owner's ask, tests/github-tab-why.js)
     var listFail;
-    function listFailSet(f) { var was = JSON.stringify(listFail); listFail = f || null; if (JSON.stringify(listFail) !== was) waitShow(); }
+    function listFailSet(f) {
+      var was = JSON.stringify(listFail), k0 = listFail && listFail.kind; listFail = f || null;
+      if (JSON.stringify(listFail) === was) return;
+      waitShow();
+      if ((listFail && listFail.kind) !== k0 && V.refreshMine) V.refreshMine();   // the list drawn again: its sign-in under the line comes or goes (atlas-app.html buildList)
+    }
+    function listFailKind() { return listFail ? listFail.kind : ''; }
     function listFailText() {
       var f = listFail;
       if (!f) return '';
-      var kept = f.kept ? ', so the list shows your maps as last kept in this browser' : ', so your maps cannot be listed now';
-      var pen = 'paste a new token in the Edit window (the pencil, Save to GitHub)';
+      var at = 0; try { at = +localStorage.getItem('atlas-gh-read') || 0; } catch (e) { failed("core.js listFailText", e); }
+      var when = at ? ' (read ' + new Date(at).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) + ')' : '';
+      var kept = f.kept ? ', so the list shows your maps as last read from GitHub' + when + ', kept in this browser' : ', so your maps cannot be listed now';
+      var pen = 'sign in below with the site\'s new token';
       if (f.kind === 'limit') return 'GitHub\'s hourly allowance for your token is used up' + kept + '. Read again at ' + new Date(f.at || Date.now() + 60000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + '.';
       if (f.kind === 'token') return 'GitHub no longer accepts this site\'s token (expired or withdrawn)' + kept + '. To read them again, ' + pen + '.';
-      if (f.kind === 'access') return 'This site\'s token cannot read ' + (repo() || 'the data repository') + kept + '. Give the token access to it, or ' + pen + '.';
+      if (f.kind === 'access') return 'This site\'s token cannot read ' + (repo() || 'the data repository') + kept + '. Sign in below with a token that can read it.';
       return 'GitHub not reached' + kept + '. Tried again in a minute.';
     }
     function listLine() { return waitText() || listFailText(); }   // the list's first line: changes waiting first, else why GitHub's list is missing
@@ -1132,7 +1140,7 @@ function failed(where, e) { var l = self.__failures || (self.__failures = []); i
         document.head.appendChild(s);
       });
       p.asked = !quiet;
-      p.catch(function (e) { if (lay === p) lay = null; if (p.asked) warn('Part of the editor did not load (layout tools). Reload the page.'); });
+      p.catch(function (e) { if (lay === p) lay = null; if (p.asked) warn('Part of the editor did not load. Reload the page (layout tools).'); });
       return lay;
     }
     function layTool(what, ids, same) {   // not tool: create.js's palette sign in hand, of the same scope, replaced it (Snap map to grid and Pack would fail); a promise once it runs
@@ -1424,7 +1432,7 @@ function failed(where, e) { var l = self.__failures || (self.__failures = []); i
         if (shared.text !== t0) return;   // changed meanwhile (an undo): nothing written on top of it
         var t2 = shared.text, left = moves.slice();
         for (var r = 0; left.length && r <= moves.length; r++) left = left.filter(function (m) { try { t2 = N.moveInto(t2, [m]); return false; } catch (e) { return true; } });   // one put into another that leaves it later: after it
-        if (left.length) { warn('Not regrouped: ' + left.map(function (m) { return m[0]; }).join(', ') + '.'); return rest(); }
+        if (left.length) { warn('Not moved into or out of the compartment: ' + left.map(function (m) { return m[0]; }).join(', ') + '.'); return rest(); }
         var ids = shared.selN.map(function (i) { return nodes2[i].id; }), es = shared.selE.map(function (k) { return edges2[k].id; });
         var ps = shared.selP.map(function (pi) { var k = edges2.findIndex(function (e) { return e.pts.indexOf(pi) >= 0; }); return k < 0 ? null : [edges2[k].id, edges2[k].pts.indexOf(pi)]; });
         setText(t2); parse(); shared.dirty = true; shared.part = null;
@@ -1433,7 +1441,7 @@ function failed(where, e) { var l = self.__failures || (self.__failures = []); i
         shared.selE = es.filter(function (id) { return byE[id] != null; }).map(function (id) { return byE[id]; });
         shared.selP = ps.filter(function (x) { return x && byE[x[0]] != null && edges2[byE[x[0]]].pts[x[1]] != null; }).map(function (x) { return edges2[byE[x[0]]].pts[x[1]]; });
         rest();
-      }).catch(function (e) { warn('Not regrouped (' + (e && e.message || e) + ').'); rest(); });
+      }).catch(function (e) { warn('Not moved into or out of the compartment (' + (e && e.message || e) + ').'); rest(); });
     }
     // an edge of a compartment under the pointer (5 px on screen), or a handle of one selected, or of a node that can be
     // resized selected in the full editor (sizable, create.js: the format's part says which): which sides it moves
@@ -1726,7 +1734,7 @@ function failed(where, e) { var l = self.__failures || (self.__failures = []); i
     function back(from, to) {
       if (!from.length) return;
       var t;
-      try { t = take(from); } catch (e) { from.length = 0; from.rb = []; from.ts = []; tookShift = null; warn('Undo history lost.'); return; }
+      try { t = take(from); } catch (e) { from.length = 0; from.rb = []; from.ts = []; tookShift = null; warn('Undo history lost: the map stays as it is, earlier changes can no longer be undone.'); return; }
       clearTimeout(timer); keyDue = null; keyRun = null;   // the keys' run undone: nothing settled on top of it
       var g0 = shared.text, was = undoText(), selN = shared.selN.map(function (i) { return nodes2[i] && nodes2[i].id; }), selE = shared.selE.map(function (k) { return edges2[k] && edges2[k].id; });
       step(to, was); setText(fromUndo(t)); scaledSteps.forEach(function (q) { if (q.b === g0 && q.a === shared.text) viewScale = { f: 1 / q.f }; else if (q.a === g0 && q.b === shared.text) viewScale = { f: q.f, after: true }; }); shared.lastChange = { name: from === undo ? 'undo' : 'redo', ids: [] }; nudgeAt = 0; shared.cdGate = null; parse(true); keptFrame = shared.text; shared.selP = []; shared.part = null; shared.svSel = null;   // an icon's place in its glyph's list may have changed (as Cmd+Z drops it, create.js)
@@ -1751,7 +1759,7 @@ function failed(where, e) { var l = self.__failures || (self.__failures = []); i
           // alone, the map would be back in negative places and shifted again by the next drawing
           // a process on its line (Process on its line, experimental): put back on it after every change, slid where it was dragged to, its
           // fraction kept when its line's ends moved (sbgn_edit.beadsFit, against the text drawn before); in the change's undo step
-          if (!drag && beadIds().length) { var tb = shared.text; try { tb = window.sbgn_edit.beadsFit(shared.text, lastFor && lastFor[2] === (site && site.id) ? lastFor[0] : null, beadOpt()); } catch (e) { warn('Processes on their line not fitted (' + (e && e.message || e) + ').'); } if (tb !== shared.text) { setText(tb); parse(); } }   // a fault there leaves the map drawn
+          if (!drag && beadIds().length) { var tb = shared.text; try { tb = window.sbgn_edit.beadsFit(shared.text, lastFor && lastFor[2] === (site && site.id) ? lastFor[0] : null, beadOpt()); } catch (e) { warn('Processes kept on their line not moved with it (' + (e && e.message || e) + ').'); } if (tb !== shared.text) { setText(tb); parse(); } }   // a fault there leaves the map drawn
           var sh = !drag && shared.text !== keptFrame && noNegative();
           if (sh) { parse(); rebase(sh[0], sh[1]); var lc = shared.lastChange; shared.lastChange = { name: 'shift', ids: lc ? lc.ids : [], shift: sh, after: lc ? lc.name : null }; }
           if (drawMemo && drawMemo.rk === undefined) drawMemo.rk = ringKey();   // the circles it was drawn with: those of the file opened
@@ -2462,6 +2470,7 @@ function failed(where, e) { var l = self.__failures || (self.__failures = []); i
       return w ? 'GitHub\'s hourly allowance is spent; connect again after ' + new Date(w).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + '.' : 'The token was not accepted (' + e + ').';
     }
     function connect(v) {
+      var was = token();   // a token pasted that GitHub refuses gives this one back: the kept maps stay listed, never let go for it
       try { localStorage.setItem(TOKEN_KEY, v); } catch (e) { return Promise.reject('keep'); }
       quiet();
       return api('').then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); }).then(function (d) {
@@ -2494,8 +2503,9 @@ function failed(where, e) { var l = self.__failures || (self.__failures = []); i
             }); });
         } else { buttons(); quiet(); }
       }).catch(function (e) {
-        try { localStorage.removeItem(TOKEN_KEY); } catch (x) { failed("core.js connect", x); }
-        privOff(true);
+        try { if (was && was !== v) localStorage.setItem(TOKEN_KEY, was); else localStorage.removeItem(TOKEN_KEY); } catch (x) { failed("core.js connect", x); }
+        privOff(false);   // out of the list while no token is in; kept in this browser (only Disconnect lets them go)
+        if (was && was !== v) privRead();
         throw e;
       });
     }
@@ -3893,11 +3903,11 @@ function failed(where, e) { var l = self.__failures || (self.__failures = []); i
         keepE = shared.selE.slice(); shared.selN = []; shared.selE = []; shared.selP = [h.p]; list = shared.selP; there = true;
       }
       // a first click on a bend point of a line not selected selects the whole line, as a click anywhere on it (consistent:
-      // a line selected first, its bend points then moved with the next press);
-      // a bend point alone is selected only by an area or Shift with a click
+      // a line selected first, its bend points then moved with the next press), with that point picked, so Delete takes
+      // the point as the right-click there (Remove bend point) does; a bend point alone is selected only by an area or Shift with a click
       if (!there && h.p != null && !keepE) {
         var ak = edges2.findIndex(function (q) { return q.pts.indexOf(h.p) >= 0; });
-        if (ak >= 0) { h = { e: ak }; return tapped(); }   // taken on release as a click on the line; a drag moves the map
+        if (ak >= 0) { h = { e: ak, bp: h.p }; return tapped(); }   // taken on release as a click on the line; a drag moves the map
       }
       // the first click selects, a drag moves only what is selected already (as yEd: the first click
       // selects an item, the second drags it)
@@ -4608,7 +4618,7 @@ function failed(where, e) { var l = self.__failures || (self.__failures = []); i
       if (!hs) { if (!t.shift) { shared.selN = []; shared.selP = []; shared.selE = []; ownDo('clear'); } paint(); return; }
       var li = hs.p != null ? shared.selP : hs.e != null ? shared.selE : shared.selN, ki = hs.p != null ? hs.p : hs.e != null ? hs.e : hs.n;
       if (t.shift) { if (li.indexOf(ki) >= 0) li.splice(li.indexOf(ki), 1); else li.push(ki); ownDo('keep'); }   // a format's own objects stay selected with it
-      else { shared.selN = hs.n != null ? [ki] : []; shared.selP = hs.p != null ? [ki] : []; shared.selE = hs.e != null ? [ki] : []; ownDo('clear'); }
+      else { shared.selN = hs.n != null ? [ki] : []; shared.selP = hs.p != null ? [ki] : []; shared.selE = hs.e != null ? [ki] : []; ownDo('clear'); if (hs.bp != null) shared.part = { k: ki, p: hs.bp }; }   // a bend point clicked first: picked on its line (partSel)
       paint();
     }
     // a compartment or a complex given a new box (its handles dragged, or Width and Height typed): in Full what no longer
@@ -4814,4 +4824,4 @@ function failed(where, e) { var l = self.__failures || (self.__failures = []); i
 
     export function __start() { __run1(); __run2(); __run3(); __run4(); __run5(); __run6(); __run7(); __run8(); __run9(); __run10(); __run12(); __run13(); __run14(); __run15(); __run16(); __run17(); __run18(); __run19(); __run20(); __run21(); __run22(); __run23(); __run24(); __run24b(); __run25(); __run26(); __run27(); __run28(); __run29(); __run30(); __run31(); __run34(); __run35(); __run36(); __run37(); __run38(); __run39(); __run40(); __run41(); __run42(); __run43(); __run44(); __run45(); __run46(); __run47(); __run48(); }   // the part's statements, in their order
     function workWaiting() { return workWait; }
-    export { listFailSet, listLine, workWaiting, dirWhole, between, mirrorLines, mirrorPick, mirrorShow, mirrorMarks, layout, ownGroup, ownClips, ownAny, ownDo, bendGuideFix, bendLocked, beadPose, srcEd, ringsOf, dirMake, folderQueue, subDir, paintFix, snapFix, gridFix, tidyFix, commitFix, madeFix, bendLocks, ownSels, railed, twinsOf, curved, hidPublish, drawnStale, emptyClick, joined, otherKept, ghRead, answer, mapKeysAt, moving, movedIds, siteApi, siteRepo, keptFlush, cloudOn, sendFailed, sendWaiting, waitText, whyFailed, asSpace, G, GE, HANDLE, MODS, Y, ahead, aheadSoon, api, at, away, b64, blobSha, ghTooBig, ghTooLarge, tooLargeErr, box, boxOf, buttons, changed, chooseFolder, commit, complexHere, cut, cutShape, doc, docText, drag, drawText, edgeAt, edges2, editing, f1, fmt, freeName, full, gE, gN, gh, graphmlOf, gridBlock, gridSet, grown, handleMarks, heldText, hit, holder, holderSize, holds, oneMeasure, hubEnd, hubPorts, inComplex, landBox, inRim, keyFlush, keyTake, kindWindow, landMarks, lastFor, lastSvg, lateItem, layTool, line, livePath, localBox, map, mapTop, moveFix, mv, name, near, nodes2, note, num, on, origFolderDrop, origFromFolder, origRead, origToFolder, origWrite, outlineD, overlap, ownCursors, ownMenus, paint, parse, parseFix, picWait, placed, points, ports, procPlaces, pt, quiet, scaleView, rclick, realizerOf, rebase, refit, regroup, remember, render, shifted, repo, rimOf, roleOf, roomy, setBoxes, setPort, setText, settle, shapeD, shown, site, spotNo, src, stop, subItem, sx, sy, syncFolder, takes, toFolder, toGrid, token, tops, under, undo, unkeep, unpush, warn, noteSay, x0, y0 };
+    export { listFailSet, listFailKind, listLine, workWaiting, dirWhole, between, mirrorLines, mirrorPick, mirrorShow, mirrorMarks, layout, ownGroup, ownClips, ownAny, ownDo, bendGuideFix, bendLocked, beadPose, srcEd, ringsOf, dirMake, folderQueue, subDir, paintFix, snapFix, gridFix, tidyFix, commitFix, madeFix, bendLocks, ownSels, railed, twinsOf, curved, hidPublish, drawnStale, emptyClick, joined, otherKept, ghRead, answer, mapKeysAt, moving, movedIds, siteApi, siteRepo, keptFlush, cloudOn, sendFailed, sendWaiting, waitText, whyFailed, asSpace, G, GE, HANDLE, MODS, Y, ahead, aheadSoon, api, at, away, b64, blobSha, ghTooBig, ghTooLarge, tooLargeErr, box, boxOf, buttons, changed, chooseFolder, commit, complexHere, cut, cutShape, doc, docText, drag, drawText, edgeAt, edges2, editing, f1, fmt, freeName, full, gE, gN, gh, graphmlOf, gridBlock, gridSet, grown, handleMarks, heldText, hit, holder, holderSize, holds, oneMeasure, hubEnd, hubPorts, inComplex, landBox, inRim, keyFlush, keyTake, kindWindow, landMarks, lastFor, lastSvg, lateItem, layTool, line, livePath, localBox, map, mapTop, moveFix, mv, name, near, nodes2, note, num, on, origFolderDrop, origFromFolder, origRead, origToFolder, origWrite, outlineD, overlap, ownCursors, ownMenus, paint, parse, parseFix, picWait, placed, points, ports, procPlaces, pt, quiet, scaleView, rclick, realizerOf, rebase, refit, regroup, remember, render, shifted, repo, rimOf, roleOf, roomy, setBoxes, setPort, setText, settle, shapeD, shown, site, spotNo, src, stop, subItem, sx, sy, syncFolder, takes, toFolder, toGrid, token, tops, under, undo, unkeep, unpush, warn, noteSay, x0, y0 };

@@ -136,7 +136,7 @@ function failed(where, e) { var l = self.__failures || (self.__failures = []); i
   setTimeout(function () { if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', window.m2Shown); else window.m2Shown(); }, 400);
   // the themes (Settings, Display, Theme): key, name, and 'off' for a theme not offered in Settings (the developer
   // window's Themes tool shows it and tries it on in this browser; node tests/looks.js themes writes this list)
-  window.m2Themes = [['white', 'Light'], ['fog', 'Fog'], ['washi', 'Washi (paper fibers)'], ['manga', 'Manga', 'off'], ['dark-flat', 'Dark']];
+  window.m2Themes = [['white', 'Light'], ['fog', 'Fog'], ['washi', 'Washi (paper fibres)'], ['manga', 'Manga', 'off'], ['dark-flat', 'Dark']];
   // offered in Settings: the list's mark, unless this browser tried it otherwise in the developer window (atlas-dev-themes)
   window.m2ThemeOffered = function (k) { var t = null; try { t = JSON.parse(localStorage.getItem('atlas-dev-themes') || 'null'); } catch (e) { t = null; } if (t && typeof t[k] === 'boolean') return t[k]; return window.m2Themes.some(function (x) { return x[0] === k && x[2] !== 'off'; }); };
   // the order Settings lists them in: the list's, unless this browser tried another in the developer window (atlas-dev-theme-order, keys in
@@ -374,7 +374,7 @@ function failed(where, e) { var l = self.__failures || (self.__failures = []); i
   /* narrow windows (phones): the map first, as the page is about it, then its download buttons, its name, the search
      and the list (about three maps tall, scrolling inside), then the text and references; the map
      column's boxes take their places in one column beside the list (display: contents) */
-  @media (max-width: 940px) {
+  @media (max-width: 720px), (max-width: 940px) and (pointer: coarse), (max-width: 940px) and (pointer: none) {
     .m2 { display: flex; flex-direction: column; align-items: stretch; width: auto; left: 0; transform: none; }
     .m2-main { display: contents; }
     .m2 > *, .m2-main > * { order: 9; }
@@ -414,7 +414,12 @@ function failed(where, e) { var l = self.__failures || (self.__failures = []); i
   /* while the editor's code loads (m2-edit-wait) the Edit tab stands with the other tabs, as it will be, never hidden
      and shown again; a press meanwhile is held until the code is in (editHeld) */
   .m2.m2-edit-on.m2-edit-wait .m2-ri[data-win="edit"] { display: flex; }
-  @media (min-width: 941px) {
+  /* the pencil pressed while that code loads: a small spinner at its corner from the press until editing starts (editHeld), so the press is seen at once */
+  #m2-rail .m2-ri.m2-ri-wait { position: relative; cursor: progress; }
+  /* and the Edit window, opened by that press, unseen until editing is on, so it is shown whole, never filling in (web/loading.md) */
+  .m2.m2-ed-coming #m2-editwin { visibility: hidden; }
+  #m2-rail .m2-ri.m2-ri-wait::after { content: ''; position: absolute; right: 4px; bottom: 4px; width: 7px; height: 7px; border: 1.5px solid #dadce0; border-top-color: var(--m2-sign); border-radius: 50%; animation: m2-spin .8s linear infinite; }
+  @media (min-width: 941px), (min-width: 721px) and (pointer: fine) {
     .m2.m2-icons-on { box-sizing: border-box; padding-left: 52px; }
     .m2-icons-on #m2-rail { display: flex; flex-direction: column; align-items: center; gap: 4px; position: absolute; left: 0; top: 0; bottom: 0; width: 52px;
       box-sizing: border-box; padding-top: 8px; border-right: var(--m2-hair) solid var(--m2-frame); }
@@ -953,7 +958,7 @@ function failed(where, e) { var l = self.__failures || (self.__failures = []); i
   /* the phone's menu: a ⋮ at the top bar's right on narrow windows (no icon column, so no Settings there): Theme, Map size,
      Gestures; the same settings as Settings */
   #m2-pm-btn { display: none; }
-  @media (max-width: 940px) {
+  @media (max-width: 720px), (max-width: 940px) and (pointer: coarse), (max-width: 940px) and (pointer: none) {
     .wrapper-masthead .masthead { position: relative; }
     #m2-pm-btn { display: flex; align-items: center; justify-content: center; position: absolute; right: 0; top: 50%; transform: translateY(-50%);
       width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--m2-sign, #70757a); cursor: pointer; }
@@ -1122,7 +1127,7 @@ function failed(where, e) { var l = self.__failures || (self.__failures = []); i
   .m2-on .m2-n { color: var(--m2-on-accent); }
 
   #m2-title { font-size: 22px; margin: 20px 0 0; }
-  @media (min-width: 941px) { .m2-main > :is(#m2-title, #m2-mapid, #m2-text) { box-sizing: border-box; width: var(--m2-text-w, auto); margin-left: var(--m2-text-x, 0px); } }   /* the map's name, ID and description: one width and place on the page, the map column's with both panels at their usual widths, centred (textWidth), whatever the panels do */
+  @media (min-width: 941px), (min-width: 721px) and (pointer: fine) { .m2-main > :is(#m2-title, #m2-mapid, #m2-text) { box-sizing: border-box; width: var(--m2-text-w, auto); margin-left: var(--m2-text-x, 0px); } }   /* the map's name, ID and description: one width and place on the page, the map column's with both panels at their usual widths, centred (textWidth), whatever the panels do */
   #m2-mapid { margin: 4px 0 0; font-size: 13px; color: var(--m2-muted); }   /* a map's short ID (map_ids: yes), under its title */
   #m2-mapid b { font-weight: 500; color: var(--m2-text-soft); font-variant-numeric: tabular-nums; letter-spacing: .04em; }
   /* the view spans the middle column. Its height reaches down to the download row, which stays in sight
@@ -1400,11 +1405,11 @@ function failed(where, e) { var l = self.__failures || (self.__failures = []); i
 <button type="button" class="m2-ri" data-win="edit" title="Edit (E)" aria-label="Edit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg></button>
 <button type="button" class="m2-ri" data-win="dl" title="Downloads" aria-label="Downloads"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5"/><path d="M4 15v5h16v-5"/></svg></button>
 <button type="button" class="m2-ri" data-win="ext" title="Open in" aria-label="Open in"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg></button>
-<button type="button" class="m2-ri" data-win="leg" data-opt="a" title="Legend (A: 6 squares)" aria-label="Legend"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><rect x="3.5" y="5" width="4.6" height="4.6" rx="1" fill="currentColor" stroke="none"/><rect x="10" y="5" width="4.6" height="4.6" rx="1" fill="currentColor" stroke="none"/><rect x="16.5" y="5" width="4.6" height="4.6" rx="1" fill="currentColor" stroke="none"/><rect x="3.5" y="11.5" width="4.6" height="4.6" rx="1" fill="currentColor" stroke="none"/><rect x="10" y="11.5" width="4.6" height="4.6" rx="1" fill="currentColor" stroke="none"/><rect x="16.5" y="11.5" width="4.6" height="4.6" rx="1" fill="currentColor" stroke="none"/><path d="M3 20.5h18"/></svg></button>
-<button type="button" class="m2-ri" data-win="leg" data-opt="c2" title="Legend (C2: 4 empty squares, gap 2.8)" aria-label="Legend"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g stroke-width="1.4"><rect x="4.6" y="3.0" width="6.0" height="6.0" rx="1.5"/><rect x="13.4" y="3.0" width="6.0" height="6.0" rx="1.5"/><rect x="4.6" y="11.8" width="6.0" height="6.0" rx="1.5"/><rect x="13.4" y="11.8" width="6.0" height="6.0" rx="1.5"/><path d="M3.1 21.4H20.9"/></g></svg></button>
-<button type="button" class="m2-ri" data-win="leg" data-opt="e" title="Legend (E: 6 dots)" aria-label="Legend"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="5.5" cy="7.5" r="2.1" fill="currentColor" stroke="none"/><circle cx="12" cy="7.5" r="2.1" fill="currentColor" stroke="none"/><circle cx="18.5" cy="7.5" r="2.1" fill="currentColor" stroke="none"/><circle cx="5.5" cy="14" r="2.1" fill="currentColor" stroke="none"/><circle cx="12" cy="14" r="2.1" fill="currentColor" stroke="none"/><circle cx="18.5" cy="14" r="2.1" fill="currentColor" stroke="none"/><path d="M3 20.5h18"/></svg></button>
-<button type="button" class="m2-ri" data-win="leg" data-opt="c4" title="Legend (C4: two squares, each with a line of text, over a line)" aria-label="Legend"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4.6" y="3.0" width="6.0" height="6.0" rx="1.5"/><path d="M13.4 6H19.4"/><rect x="4.6" y="11.8" width="6.0" height="6.0" rx="1.5"/><path d="M13.4 14.8H19.4"/><path d="M3.1 21.4H20.9"/></svg></button>
-<button type="button" class="m2-ri" data-win="leg" data-opt="c5" title="Legend (C5: two squares, each with a line of text)" aria-label="Legend"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4.6" y="4.6" width="6.0" height="6.0" rx="1.5"/><path d="M13.4 7.6H19.4"/><rect x="4.6" y="13.4" width="6.0" height="6.0" rx="1.5"/><path d="M13.4 16.4H19.4"/></svg></button>
+<button type="button" class="m2-ri" data-win="leg" data-opt="a" title="Legend" aria-label="Legend"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><rect x="3.5" y="5" width="4.6" height="4.6" rx="1" fill="currentColor" stroke="none"/><rect x="10" y="5" width="4.6" height="4.6" rx="1" fill="currentColor" stroke="none"/><rect x="16.5" y="5" width="4.6" height="4.6" rx="1" fill="currentColor" stroke="none"/><rect x="3.5" y="11.5" width="4.6" height="4.6" rx="1" fill="currentColor" stroke="none"/><rect x="10" y="11.5" width="4.6" height="4.6" rx="1" fill="currentColor" stroke="none"/><rect x="16.5" y="11.5" width="4.6" height="4.6" rx="1" fill="currentColor" stroke="none"/><path d="M3 20.5h18"/></svg></button>
+<button type="button" class="m2-ri" data-win="leg" data-opt="c2" title="Legend" aria-label="Legend"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g stroke-width="1.4"><rect x="4.6" y="3.0" width="6.0" height="6.0" rx="1.5"/><rect x="13.4" y="3.0" width="6.0" height="6.0" rx="1.5"/><rect x="4.6" y="11.8" width="6.0" height="6.0" rx="1.5"/><rect x="13.4" y="11.8" width="6.0" height="6.0" rx="1.5"/><path d="M3.1 21.4H20.9"/></g></svg></button>
+<button type="button" class="m2-ri" data-win="leg" data-opt="e" title="Legend" aria-label="Legend"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="5.5" cy="7.5" r="2.1" fill="currentColor" stroke="none"/><circle cx="12" cy="7.5" r="2.1" fill="currentColor" stroke="none"/><circle cx="18.5" cy="7.5" r="2.1" fill="currentColor" stroke="none"/><circle cx="5.5" cy="14" r="2.1" fill="currentColor" stroke="none"/><circle cx="12" cy="14" r="2.1" fill="currentColor" stroke="none"/><circle cx="18.5" cy="14" r="2.1" fill="currentColor" stroke="none"/><path d="M3 20.5h18"/></svg></button>
+<button type="button" class="m2-ri" data-win="leg" data-opt="c4" title="Legend" aria-label="Legend"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4.6" y="3.0" width="6.0" height="6.0" rx="1.5"/><path d="M13.4 6H19.4"/><rect x="4.6" y="11.8" width="6.0" height="6.0" rx="1.5"/><path d="M13.4 14.8H19.4"/><path d="M3.1 21.4H20.9"/></svg></button>
+<button type="button" class="m2-ri" data-win="leg" data-opt="c5" title="Legend" aria-label="Legend"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4.6" y="4.6" width="6.0" height="6.0" rx="1.5"/><path d="M13.4 7.6H19.4"/><rect x="4.6" y="13.4" width="6.0" height="6.0" rx="1.5"/><path d="M13.4 16.4H19.4"/></svg></button>
 <button type="button" class="m2-ri" data-win="text" title="About this map" aria-label="About this map" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 11.4v5.1"/><circle cx="12" cy="7.6" r="1.15" fill="currentColor" stroke="none"/></svg></button>
 <button type="button" class="m2-ri" data-win="info" title="Info" aria-label="Info"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 11.4v5.1"/><circle cx="12" cy="7.6" r="1.15" fill="currentColor" stroke="none"/></svg></button>
 <button type="button" class="m2-ri" data-win="plug" title="Overlays" aria-label="Overlays" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.36" y="3.36" width="17.28" height="17.28" rx="3.78"/><path d="M7.68 16.32V13.08M12.00 16.32V7.68M16.32 16.32V10.92"/></svg></button>
@@ -1418,8 +1423,8 @@ function failed(where, e) { var l = self.__failures || (self.__failures = []); i
 <div id="m2-dlwin"></div>
 <div id="m2-extwin"></div>
 <div id="m2-infowin"><p class="m2-pi-name">{{ include.name | default: site.name | default: site.title }}</p>{% assign about = include.about | default: site.description %}{% if about %}<p>{{ about }}</p>{% endif %}<p class="m2-k" id="m2-info-count"></p></div>
-<div id="m2-editwin"><div class="m2-ed-tools" role="toolbar" aria-label="Edit tools"><button type="button" class="m2-ui-sign" id="m2-ed-undo" title="Undo (Ctrl + Z)" aria-label="Undo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button><button type="button" class="m2-ui-sign" id="m2-ed-redo" title="Redo (Ctrl + Shift + Z or Ctrl + Y)" aria-label="Redo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 14l5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg></button><button type="button" class="m2-ui-sign" id="m2-ed-grid" title="Grid" aria-label="Grid" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h16v16H4z"/><path d="M9.3 4v16M14.7 4v16M4 9.3h16M4 14.7h16"/></svg></button><button type="button" class="m2-ui-sign" id="m2-ed-snap" title="Snap to grid (Alt held: no snapping)" aria-label="Snap to grid" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5h4v7a3 3 0 0 0 6 0V5h4v7a7 7 0 0 1-14 0z"/><path d="M5 9h4M15 9h4"/></svg></button><span class="m2-ed-gsize" title="Grid size: the grid drawn, where nodes snap (bend points on half of it) and the sizes a node resized by its handles takes"><label for="m2-ed-gsize">Grid size</label><select id="m2-ed-gsize"></select></span><button type="button" class="m2-ui-sign" id="m2-ed-tidy-grid" title="Snap the whole map to the grid (the layout rules: complexes packed, lines kept)" aria-label="Snap the whole map to the grid"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h.01M12 4h.01M20 4h.01M4 12h.01M20 12h.01M4 20h.01M12 20h.01M20 20h.01" stroke-width="2.6"/><path d="M8.5 8.5h7v7h-7z"/></svg></button><button type="button" class="m2-ui-sign" id="m2-ed-tidy-pack" title="Repack the complex selected, or every complex when nothing is selected (the layout rules)" aria-label="Pack complexes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 3h11l3 3v12l-3 3h-11l-3-3V6z"/><rect x="7.5" y="6.3" width="9" height="4.5" rx="1.2"/><rect x="7.5" y="13.2" width="9" height="4.5" rx="1.2"/></svg></button><button type="button" class="m2-ui-sign" id="m2-ed-help" title="How to edit (?)" aria-label="How to edit" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.96 9.79a2.125 2.125 0 0 1 4.165.68c0 1.445-2.125 1.785-2.125 3.23"/><path d="M12 16.5h.01" stroke-width="2.3"/></svg></button></div><div id="m2-ed-gh" hidden><p class="m2-set-note">Paste a GitHub token to save to GitHub. It stays in this browser.</p><input type="password" id="m2-ed-gh-token" placeholder="GitHub token" autocomplete="off"><button type="button" class="m2-ui-action m2-ui-silent" id="m2-ed-gh-go">Connect</button></div><button type="button" class="m2-ui-action m2-ui-silent" id="m2-ed-this">Edit this map</button><button type="button" class="m2-ui-action m2-ui-silent" id="m2-ed-back" hidden>Back</button><button type="button" class="m2-ui-action" id="m2-ed-save" disabled>Save</button><button type="button" class="m2-ui-action m2-ui-silent" id="m2-ed-stop" hidden>Stop editing</button><button type="button" class="m2-ui-text m2-ui-silent" id="m2-ed-gh-off" hidden>Switch where maps are saved</button></div>
-<div id="m2-setwin"><div class="m2-set-tools"><span class="m2-ui-title m2-set-title">Settings</span><button type="button" class="m2-ui-sign" id="m2-set-reset" title="Reset to defaults" aria-label="Reset to defaults"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.5 3.8v4.6h-4.6"/></svg></button><button type="button" class="m2-ui-sign" id="m2-set-help" title="Gestures and keys (?)" aria-label="Gestures and keys" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.96 9.79a2.125 2.125 0 0 1 4.165.68c0 1.445-2.125 1.785-2.125 3.23"/><path d="M12 16.5h.01" stroke-width="2.3"/></svg></button></div><div class="m2-set-sizerow" title="How large every map is drawn; 150% draws a map at its own size. Default: 100%."><span>Map size</span><input type="range" id="m2-set-size" min="0" max="45" step="1" aria-label="Map size"><span id="m2-set-size-v"></span></div><div class="m2-set-disp"><p class="m2-set-k">Display</p><label class="m2-set-pad m2-set-names" title="The colours of the panels and buttons; the map keeps its own. Default: Light."><span>Theme</span><select id="m2-set-theme"></select></label><label class="m2-set-pad m2-set-names" style="display:none" title="Where the map's name, description and references are read: below the map (Space with the wheel scrolls the page to them), or in a floating panel over the map, opened by the (i) among the icons. Default: Floating panel."><span>Map description</span><select id="m2-set-mtext"><option value="below">Below the map</option><option value="window">Floating panel</option></select></label><div class="m2-set-bar" title="Where the icons sit: over the map or on its left. Default: Top."><p class="m2-set-k">Icons</p><div class="m2-set-row m2-set-radio" id="m2-set-bar" role="radiogroup"><button type="button" class="m2-ui-radio" role="radio" data-bar="left">Left</button><button type="button" class="m2-ui-radio" role="radio" data-bar="top">Top</button></div></div><div class="m2-set-side" title="Where Annotations, Overlays and Edit open. Default: Right (Left in a window under 941 px wide)."><p class="m2-set-k" id="m2-set-side-k">Tools</p><div class="m2-set-row m2-set-radio" id="m2-set-side" role="radiogroup"><button type="button" class="m2-ui-radio" role="radio" data-side="left" title="In the list's place">Left</button><button type="button" class="m2-ui-radio" role="radio" data-side="right" title="On the right, the list kept on the left">Right</button></div></div><div class="m2-set-source" style="display:none" title="What the map is drawn from: its own file or the SBGN-ML file made from it (S). Default: Map&#39;s file."><p class="m2-set-k">Source</p><div class="m2-set-row m2-set-radio" id="m2-set-source" role="radiogroup"><button type="button" class="m2-ui-radio" role="radio" data-source="file" title="The map drawn from its own file (S)">Map's file</button><button type="button" class="m2-ui-radio" role="radio" data-source="sbgn" title="The map drawn from its SBGN-ML file (S)">SBGN-ML</button></div></div></div><div class="m2-set-list" style="display:none;margin-bottom:6px"><p class="m2-set-k">List</p><label class="m2-set-tick m2-set-tick-rec m2-set-formats" style="display:none" title="Each map's file extension after its name, as Finder shows it: maps of the same name told apart, and the ··· of a row's menu in its place. Default: ticked."><input type="checkbox" id="m2-set-formats"><span>File extensions (recommended)</span></label></div><div class="m2-set-gest"><p class="m2-set-k">Gestures</p><label class="m2-set-tick m2-set-tick-rec" title="Ticked, a drag selects an area and two fingers move the map. Unticked: a drag moves the map, Shift with a drag selects. Default: unticked."><input type="checkbox" id="m2-set-grab"><span>Drag selects an area</span></label></div><div class="m2-set-not" style="display:none;margin-bottom:6px"><p class="m2-set-k">Notation</p><label class="m2-set-pad m2-set-env" title="What you can draw on every map you edit in this browser, and what a new map starts with; a preset fills the ticks below, Custom when they match none. A map&#39;s file keeps its own choices. Default: Default."><span>Environment</span><select id="m2-set-within" aria-label="Environment"></select></label><p class="m2-set-padk" title="Ticked, a new map keeps to it, and every map you edit that does not already break it: the map&#39;s own tick shown held, its file unchanged. A map that holds what a limit does not allow keeps its own setup">Limits: a tick stops what the limit does not allow</p><div class="m2-set-nrow"><label class="m2-set-tick" title="Ticked, new drawing keeps to SBGN, Process Description or Activity Flow as the map is: reduced notation, a gate&#39;s several lines out, an equivalence operator on an Activity Flow map, Put on line, Make a circle and Add circle not offered. Not in force on a map that already holds any of them; what a map holds stays. Default: unticked."><input type="checkbox" data-w="sbgn"><span>Strict SBGN</span></label></div><div class="m2-set-nrow"><label class="m2-set-tick" title="Ticked, new drawing offers only what CellDesigner and MINERVA can hold: no tag, no delay, no gate with several lines out. Not in force on a map that already holds any of them; what a map holds stays. Default: unticked."><input type="checkbox" data-w="cdc"><span>CellDesigner compatible</span></label></div><p class="m2-set-padk" title="Ticked, a new map has it, and a map whose file has no choice of its own; after that the map&#39;s own choice, in the edit panel">New maps: a tick means a new map starts this way</p><div class="m2-set-nrow"><label class="m2-set-tick" title="Ticked, on a new map a modulation or a logic gate’s output ends on a process only, as SBGN Process Description has it. Unticked: it may also end on an entity (reduced notation, CellDesigner’s Reduced Notation). Default: unticked."><input type="checkbox" data-n="rn"><span>Process Description only</span></label></div><div class="m2-set-nrow"><label class="m2-set-tick" title="Ticked, a new map draws bindings as association and dissociation; after that the map’s own choice, in the edit panel. Default: unticked."><input type="checkbox" data-n="bind"><span>Association and dissociation</span></label></div><div class="m2-set-nrow"><label class="m2-set-tick" title="Ticked, a new map marks glyphs drawn more than once; after that the map’s own choice, in the edit panel. Default: unticked."><input type="checkbox" data-n="clone"><span>Clone markers</span></label></div><div class="m2-set-nrow"><label class="m2-set-tick" title="Ticked, a new map draws each state variable&#39;s site (P@S1177); after that the map’s own choice, in the edit panel. Default: unticked."><input type="checkbox" data-n="sitesShown"><span>Sites shown</span></label></div></div><div class="m2-set-edit" style="display:none;margin-bottom:6px"><p class="m2-set-k">Editing</p><p class="m2-set-padk">Padding</p><label class="m2-set-pad" title="The least room between a compartment's inner line (on a CellDesigner map inside its membrane) and a member or a compartment inside it, pushed against it or resized there; one already closer keeps its room. Default: 12.">Compartments<select id="m2-set-pad-comp"></select></label><label class="m2-set-pad" title="The least room between a complex's line and its members, kept when a member is pushed or resized against it or the complex resized inward."><span>Complexes</span><select id="m2-set-pad-cx"></select></label><p class="m2-set-note m2-set-folder" hidden></p></div><div class="m2-set-notices" hidden><p class="m2-set-k">Warnings</p><label class="m2-set-tick m2-set-rm" data-rm="bar" title="The bar at the map's top while its changes are kept in this browser only. Default: ticked."><input type="checkbox">Changes kept in this browser only</label><label class="m2-set-tick m2-set-rm" data-rm="site" title="A window on starting to edit a map visitors see. Default: ticked."><input type="checkbox">Editing a website map</label><label class="m2-set-tick m2-set-rm" data-rm="safari" title="A window on opening the page in Safari after four or more days away, with changes not downloaded. Default: ticked."><input type="checkbox">Safari, changes not downloaded</label></div>{% if include.closed %}<div style="margin-top:14px"><p class="m2-set-k">Private maps</p><div class="m2-set-row"><button type="button" class="m2-ui-text m2-ui-silent" id="m2-signout" title="Forget the token and the maps kept in this browser">Sign out</button></div></div>{% endif %}</div>
+<div id="m2-editwin"><div class="m2-ed-tools" role="toolbar" aria-label="Edit tools"><button type="button" class="m2-ui-sign" id="m2-ed-undo" title="Undo (Ctrl + Z)" aria-label="Undo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button><button type="button" class="m2-ui-sign" id="m2-ed-redo" title="Redo (Ctrl + Shift + Z or Ctrl + Y)" aria-label="Redo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 14l5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg></button><button type="button" class="m2-ui-sign" id="m2-ed-grid" title="Show grid" aria-label="Show grid" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h16v16H4z"/><path d="M9.3 4v16M14.7 4v16M4 9.3h16M4 14.7h16"/></svg></button><button type="button" class="m2-ui-sign" id="m2-ed-snap" title="Snap to grid (Alt held: no snapping)" aria-label="Snap to grid" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5h4v7a3 3 0 0 0 6 0V5h4v7a7 7 0 0 1-14 0z"/><path d="M5 9h4M15 9h4"/></svg></button><span class="m2-ed-gsize" title="Grid size: the grid drawn, where nodes snap (bend points on half of it) and the sizes a node resized by its handles takes"><label for="m2-ed-gsize">Grid size</label><select id="m2-ed-gsize"></select></span><button type="button" class="m2-ui-sign" id="m2-ed-tidy-grid" title="Snap map to grid (the layout rules: complexes packed, lines kept)" aria-label="Snap map to grid"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h.01M12 4h.01M20 4h.01M4 12h.01M20 12h.01M4 20h.01M12 20h.01M20 20h.01" stroke-width="2.6"/><path d="M8.5 8.5h7v7h-7z"/></svg></button><button type="button" class="m2-ui-sign" id="m2-ed-tidy-pack" title="Repack the complex selected, or every complex when nothing is selected (the layout rules)" aria-label="Repack complexes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 3h11l3 3v12l-3 3h-11l-3-3V6z"/><rect x="7.5" y="6.3" width="9" height="4.5" rx="1.2"/><rect x="7.5" y="13.2" width="9" height="4.5" rx="1.2"/></svg></button><button type="button" class="m2-ui-sign" id="m2-ed-help" title="How to edit (?)" aria-label="How to edit" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.96 9.79a2.125 2.125 0 0 1 4.165.68c0 1.445-2.125 1.785-2.125 3.23"/><path d="M12 16.5h.01" stroke-width="2.3"/></svg></button></div><div id="m2-ed-gh" hidden><p class="m2-set-note">Paste a GitHub token to save to GitHub. It stays in this browser.</p><input type="password" id="m2-ed-gh-token" placeholder="GitHub token" autocomplete="off"><button type="button" class="m2-ui-action m2-ui-silent" id="m2-ed-gh-go">Connect</button></div><button type="button" class="m2-ui-action m2-ui-silent" id="m2-ed-this">Edit this map</button><button type="button" class="m2-ui-action m2-ui-silent" id="m2-ed-back" hidden>Back</button><button type="button" class="m2-ui-action" id="m2-ed-save" disabled>Save</button><button type="button" class="m2-ui-action m2-ui-silent" id="m2-ed-stop" hidden>Stop editing</button><button type="button" class="m2-ui-text m2-ui-silent" id="m2-ed-gh-off" hidden>Switch where maps are saved</button></div>
+<div id="m2-setwin"><div class="m2-set-tools"><span class="m2-ui-title m2-set-title">Settings</span><button type="button" class="m2-ui-sign" id="m2-set-reset" title="Reset to defaults" aria-label="Reset to defaults"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.5 3.8v4.6h-4.6"/></svg></button><button type="button" class="m2-ui-sign" id="m2-set-help" title="Gestures and keys (?)" aria-label="Gestures and keys" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.96 9.79a2.125 2.125 0 0 1 4.165.68c0 1.445-2.125 1.785-2.125 3.23"/><path d="M12 16.5h.01" stroke-width="2.3"/></svg></button></div><div class="m2-set-sizerow" title="How large every map is drawn; 150% draws a map at its own size. Default: 100%."><span>Map size</span><input type="range" id="m2-set-size" min="0" max="45" step="1" aria-label="Map size"><span id="m2-set-size-v"></span></div><div class="m2-set-disp"><p class="m2-set-k">Display</p><label class="m2-set-pad m2-set-names" title="The colours of the panels and buttons; the map keeps its own. Default: Light."><span>Theme</span><select id="m2-set-theme"></select></label><label class="m2-set-pad m2-set-names" style="display:none" title="Where the map's name, description and references are read: below the map (Space with the wheel scrolls the page to them), or in a floating panel over the map, opened by the (i) among the icons. Default: Floating panel."><span>Map description</span><select id="m2-set-mtext"><option value="below">Below the map</option><option value="window">Floating panel</option></select></label><div class="m2-set-bar" title="Where the icons sit: over the map or on its left. Default: Top."><p class="m2-set-k">Icons</p><div class="m2-set-row m2-set-radio" id="m2-set-bar" role="radiogroup"><button type="button" class="m2-ui-radio" role="radio" data-bar="left">Left</button><button type="button" class="m2-ui-radio" role="radio" data-bar="top">Top</button></div></div><div class="m2-set-side" title="Where Annotations, Overlays and Edit open. Default: Right (Left in a window under 941 px wide)."><p class="m2-set-k" id="m2-set-side-k">Tools</p><div class="m2-set-row m2-set-radio" id="m2-set-side" role="radiogroup"><button type="button" class="m2-ui-radio" role="radio" data-side="left" title="In the list's place">Left</button><button type="button" class="m2-ui-radio" role="radio" data-side="right" title="On the right, the list kept on the left">Right</button></div></div><div class="m2-set-source" style="display:none" title="What the map is drawn from: its own file or the SBGN-ML file made from it (S). Default: Map&#39;s file."><p class="m2-set-k">Source</p><div class="m2-set-row m2-set-radio" id="m2-set-source" role="radiogroup"><button type="button" class="m2-ui-radio" role="radio" data-source="file" title="The map drawn from its own file (S)">Map's file</button><button type="button" class="m2-ui-radio" role="radio" data-source="sbgn" title="The map drawn from its SBGN-ML file (S)">SBGN-ML</button></div></div></div><div class="m2-set-list" style="display:none;margin-bottom:6px"><p class="m2-set-k">List</p><label class="m2-set-tick m2-set-tick-rec m2-set-formats" style="display:none" title="Each map's file extension after its name, as Finder shows it: maps of the same name told apart, and the ··· of a row's menu in its place. Default: ticked."><input type="checkbox" id="m2-set-formats"><span>File extensions (recommended)</span></label></div><div class="m2-set-gest"><p class="m2-set-k">Gestures</p><label class="m2-set-tick m2-set-tick-rec" title="Ticked, a drag selects an area and two fingers move the map. Unticked: a drag moves the map, Shift with a drag selects. Default: unticked."><input type="checkbox" id="m2-set-grab"><span>Drag selects an area</span></label></div><div class="m2-set-not" style="display:none;margin-bottom:6px"><p class="m2-set-k">Notation</p><label class="m2-set-pad m2-set-env" title="What you can draw on every map you edit in this browser, and what a new map starts with; a preset fills the ticks below, Custom when they match none. A map&#39;s file keeps its own choices. Default: Default."><span>Preset</span><select id="m2-set-within" aria-label="Preset"></select></label><p class="m2-set-padk" title="Ticked, a new map keeps to it, and every map you edit that does not already break it: the map&#39;s own tick shown held, its file unchanged. A map that holds what a limit does not allow keeps its own setup. A tick stops what the limit does not allow.">Limits</p><div class="m2-set-nrow"><label class="m2-set-tick" title="Ticked, new drawing keeps to SBGN, Process Description or Activity Flow as the map is: reduced notation, a gate&#39;s several lines out, an equivalence operator on an Activity Flow map, Put on line, Make a circle and Add circle not offered. Not in force on a map that already holds any of them; what a map holds stays. Default: unticked."><input type="checkbox" data-w="sbgn"><span>Strict SBGN</span></label></div><div class="m2-set-nrow"><label class="m2-set-tick" title="Ticked, only what CellDesigner and MINERVA can hold: no tags, submap terminals, gates with several lines out, or delays on an Activity Flow map. Not in force on a map that already holds any of them; what a map holds stays. Default: unticked."><input type="checkbox" data-w="cdc"><span>CellDesigner compatible</span></label></div><p class="m2-set-padk" title="Ticked, a new map has it, and a map whose file has no choice of its own; after that the map&#39;s own choice, in the edit panel. A tick means a new map starts this way.">New maps start with</p><div class="m2-set-nrow"><label class="m2-set-tick" title="Ticked, on a new map a modulation or a logic gate’s output ends on a process only, as SBGN Process Description has it. Unticked: it may also end on an entity (reduced notation, CellDesigner’s Reduced Notation). Default: unticked."><input type="checkbox" data-n="rn"><span>Process Description only</span></label></div><div class="m2-set-nrow"><label class="m2-set-tick" title="Ticked, a new map draws bindings as association and dissociation; after that the map’s own choice, in the edit panel. Default: unticked."><input type="checkbox" data-n="bind"><span>Association and dissociation</span></label></div><div class="m2-set-nrow"><label class="m2-set-tick" title="Ticked, a new map marks glyphs drawn more than once; after that the map’s own choice, in the edit panel. Default: unticked."><input type="checkbox" data-n="clone"><span>Show clone markers</span></label></div><div class="m2-set-nrow"><label class="m2-set-tick" title="Ticked, a new map draws each state variable&#39;s site (P@S1177); after that the map’s own choice, in the edit panel. Default: unticked."><input type="checkbox" data-n="sitesShown"><span>Show sites</span></label></div></div><div class="m2-set-edit" style="display:none;margin-bottom:6px"><p class="m2-set-k">Editing</p><p class="m2-set-padk">Padding</p><label class="m2-set-pad" title="The least room between a compartment's inner line (on a CellDesigner map inside its membrane) and a member or a compartment inside it, pushed against it or resized there; one already closer keeps its room. Default: 12.">Compartments<select id="m2-set-pad-comp"></select></label><label class="m2-set-pad" title="The least room between a complex's line and its members, kept when a member is pushed or resized against it or the complex resized inward."><span>Complexes</span><select id="m2-set-pad-cx"></select></label><p class="m2-set-note m2-set-folder" hidden></p></div><div class="m2-set-notices" hidden><p class="m2-set-k">Warnings</p><label class="m2-set-tick m2-set-rm" data-rm="bar" title="The bar at the map's top while its changes are kept in this browser only. Default: ticked."><input type="checkbox">Changes kept in this browser only</label><label class="m2-set-tick m2-set-rm" data-rm="site" title="A window on starting to edit a map visitors see. Default: ticked."><input type="checkbox">Editing a website map</label><label class="m2-set-tick m2-set-rm" data-rm="safari" title="A window on opening the page in Safari after four or more days away, with changes not downloaded. Default: ticked."><input type="checkbox">Safari, changes not downloaded</label></div>{% if include.closed %}<div style="margin-top:14px"><p class="m2-set-k">Private maps</p><div class="m2-set-row"><button type="button" class="m2-ui-text m2-ui-silent" id="m2-signout" title="Forget the token and the maps kept in this browser">Sign out</button></div></div>{% endif %}</div>
 </div>
 <div class="m2-main">
 <div id="m2-view" tabindex="0">
@@ -2016,6 +2021,7 @@ function failed(where, e) { var l = self.__failures || (self.__failures = []); i
     drawArea();
     if (ed) ed.paint();
     document.getElementById('m2-zoom').textContent = Math.round(z / (STANDARD * SIZE) * 100) + '%';
+    modeLabel();
   }
   function zoomAt(nz, cx, cy) {
     nz = Math.max(MIN, Math.min(MAX, nz));
@@ -2163,7 +2169,7 @@ function failed(where, e) { var l = self.__failures || (self.__failures = []); i
   // on the right open, which is editing (the Edit tab its switch there). A function, as railMark runs before this point
   function eSide() { try { return localStorage.getItem('atlas-info-side') === 'left' ? 'left' : 'right'; } catch (e) { return 'right'; } }
   function eRight() {   // and room for the list, the map's least 600 px and the panel, else Left (no page wider than the window)
-    if (eSide() !== 'right' || !setting('icons') || !setting('edit') || !window.matchMedia('(min-width: 941px)').matches) return false;
+    if (eSide() !== 'right' || !setting('icons') || !setting('edit') || !window.matchMedia(columns(false)).matches) return false;
     var g = document.querySelector('.m2'), ew = parseFloat(g && g.style.getPropertyValue('--m2-info-w')) || 230, lw = typeof listW === 'number' ? listW : 260;
     var k = typeof view !== 'undefined' && view ? pz() : 1;
     return document.documentElement.clientWidth >= (lw + 600 + ew + 32) * k;
@@ -2198,9 +2204,14 @@ function failed(where, e) { var l = self.__failures || (self.__failures = []); i
   // kept in the browser (atlas-theme, none for Default) and set in the page's head before it is painted
   var THEMES = window.m2Themes;   // set in the page's head, with the themes not offered to visitors marked 'off'
   // Light (key white) is the default: the page with no theme attribute, no key kept; an old key 'white' is dropped.
-  // The theme chosen and the theme drawn differ in one case: Automatic, offered by the phone's menu alone (not in Settings),
-  // draws Dark while the device is set to dark, else Light; Settings shows the theme drawn
-  var darkMq = window.matchMedia('(prefers-color-scheme: dark)'), thinMq = window.matchMedia('(max-width: 940px)');
+  // The theme chosen and the theme drawn differ in one case: Automatic, offered last in Settings (themeChoices) and in
+  // the phone's menu, draws Dark while the device is set to dark, else Light; both show Automatic as the one chosen
+  // one column (the phone layout: the list under the map, the ⋮ menu, no icon row) on a touch screen of 940 px and under
+  // and in any window of 720 px and under; a window with a mouse keeps the two columns and the editor down to 721 px (a
+  // laptop zoomed to read, a window at half a screen). The style's @media rules say the same, written out. A function,
+  // as code before this point asks it
+  function columns(one) { return one ? '(max-width: 720px), (max-width: 940px) and (pointer: coarse), (max-width: 940px) and (pointer: none)' : '(min-width: 941px), (min-width: 721px) and (pointer: fine)'; }
+  var darkMq = window.matchMedia('(prefers-color-scheme: dark)'), thinMq = window.matchMedia(columns(true));
   function themeKept() { try { return localStorage.getItem('atlas-theme'); } catch (e) { return null; } }
   function themeNow() { var k = themeKept(); if (k === 'auto') return k; var v = document.documentElement.getAttribute('data-theme'); if (v === null) return 'white'; return THEMES.some(function (x) { return x[0] === v; }) ? v : 'white'; }
   function themeDrawn(v) { return v === 'auto' ? (darkMq.matches ? 'dark-flat' : 'white') : v; }
@@ -2218,7 +2229,7 @@ function failed(where, e) { var l = self.__failures || (self.__failures = []); i
     themeDraw(themeDrawn(v));
     showSettings();
   }
-  function themeFollow() { themeDraw(themeDrawn(themeNow())); var s = document.getElementById('m2-set-theme'); if (s) s.value = themeDrawn(themeNow()); }   // the device turned dark or light
+  function themeFollow() { themeDraw(themeDrawn(themeNow())); var s = document.getElementById('m2-set-theme'); if (s) s.value = themeNow(); }   // the device turned dark or light
   if (darkMq.addEventListener) darkMq.addEventListener('change', themeFollow);
   // The developer window (dev/looks.js, book viewer/developer-window-1): its tools, chosen at its top: Right-click menus,
   // Looks of the interface, Panel widths; none in Settings. ?dev in the address opens it, ?dev=0 ends it and drops its look; Ctrl+Shift+D opens and closes it (Ctrl
@@ -2242,11 +2253,15 @@ function failed(where, e) { var l = self.__failures || (self.__failures = []); i
       if (e.ctrlKey && e.shiftKey && !e.metaKey && !e.altKey && e.code === 'KeyD') { e.preventDefault(); e.stopPropagation(); devLoad(function (d) { d.toggle(); }); }
     }, true);
   })();
-  function themeOptions() {   // Settings' Theme: the themes offered, and the one drawn if it was shown from the developer window
-    var s = document.getElementById('m2-set-theme'), now = themeDrawn(themeNow());
+  function themeChoices() {   // Settings' themes: those offered, in their order, the one drawn if it was shown from the developer window, then Automatic
+    var now = themeDrawn(themeNow());
+    return window.m2ThemeList().filter(function (x) { return window.m2ThemeOffered(x[0]) || x[0] === now; }).map(function (x) { return [x[0], x[1]]; }).concat([['auto', 'Automatic']]);
+  }
+  function themeOptions() {   // Settings' Theme
+    var s = document.getElementById('m2-set-theme');
     while (s.firstChild) s.removeChild(s.firstChild);
-    window.m2ThemeList().forEach(function (x) { if (!window.m2ThemeOffered(x[0]) && x[0] !== now) return; var o = document.createElement('option'); o.value = x[0]; o.textContent = x[1]; s.appendChild(o); });
-    s.value = now;
+    themeChoices().forEach(function (x) { var o = document.createElement('option'); o.value = x[0]; o.textContent = x[1]; s.appendChild(o); });
+    s.value = themeNow();
   }
   // for the developer window's Themes tool (dev/looks.js): show a theme, offered or not, and Settings' list drawn again
   window.m2ThemeTool = {
@@ -2277,13 +2292,16 @@ function failed(where, e) { var l = self.__failures || (self.__failures = []); i
     head.appendChild(btn);
     var pm = document.createElement('div');
     pm.id = 'm2-pm'; pm.setAttribute('role', 'menu'); pm.hidden = true;
+    var pick = function (c) { return '<button type="button" role="menuitemradio" data-theme-pick="' + c[0] + '"><span class="m2-pm-r"></span>' + c[1] + '</button>'; };
     var CH = [['white', 'Light'], ['dark-flat', 'Dark'], ['auto', 'Automatic']];
-    pm.innerHTML = '<div class="m2-pm-h">THEME</div>' + CH.map(function (c) { return '<button type="button" role="menuitemradio" data-theme-pick="' + c[0] + '"><span class="m2-pm-r"></span>' + c[1] + '</button>'; }).join('') +
+    pm.innerHTML = '<div class="m2-pm-h">THEME</div><div class="m2-pm-themes">' + CH.map(pick).join('') + '</div>' +
       '<div class="m2-pm-sep"></div><div class="m2-pm-h">MAP SIZE</div><div class="m2-pm-size"><input type="range" id="m2-pm-size" aria-label="Map size"><span></span></div>' +
       '<div class="m2-pm-sep"></div><button type="button" class="m2-pm-tips">Gestures</button>';
     document.body.appendChild(pm);
     var sz = document.getElementById('m2-set-size'), mine = document.getElementById('m2-pm-size');
     ['min', 'max', 'step'].forEach(function (a) { mine.setAttribute(a, sz.getAttribute(a)); });
+    var themes = pm.querySelector('.m2-pm-themes');
+    themes.addEventListener('click', function (e) { var b = e.target.closest('[data-theme-pick]'); if (b) { setTheme(b.dataset.themePick); mark(); } });
     function mark() {
       var t = themeNow();
       pm.querySelectorAll('[data-theme-pick]').forEach(function (b) { b.setAttribute('aria-checked', String(b.dataset.themePick === t)); });
@@ -2295,7 +2313,6 @@ function failed(where, e) { var l = self.__failures || (self.__failures = []); i
       mark(); pm.style.top = (document.querySelector('.wrapper-masthead').getBoundingClientRect().bottom - 4) / pz() + 'px';
     }
     btn.addEventListener('click', function () { open(pm.hidden); });
-    pm.querySelectorAll('[data-theme-pick]').forEach(function (b) { b.addEventListener('click', function () { setTheme(b.dataset.themePick); mark(); }); });
     mine.addEventListener('input', function () { sz.value = mine.value; sz.dispatchEvent(new Event('input')); mark(); });
     mine.addEventListener('change', function () { sz.dispatchEvent(new Event('change')); });
     pm.querySelector('.m2-pm-tips').addEventListener('click', function () { open(false); tips(true); });
@@ -2329,7 +2346,7 @@ function failed(where, e) { var l = self.__failures || (self.__failures = []); i
   [['m2-set-pad-comp', 'comp', 12], ['m2-set-pad-cx', 'cx', 'repack']].forEach(function (q) {
     var sel = document.getElementById(q[0]), now = padsGet()[q[1]], steps = q[1] === 'cx' ? ['repack'].concat(CX_STEPS) : PAD_STEPS;
     steps.forEach(function (v) {
-      var o = document.createElement('option'); o.value = String(v); o.textContent = v === 'repack' ? 'Repack' : String(v); sel.appendChild(o);
+      var o = document.createElement('option'); o.value = String(v); o.textContent = v === 'repack' ? 'Standard' : String(v); sel.appendChild(o);
     });
     var shown = function () { var v = padsGet()[q[1]]; sel.value = String(v == null || steps.indexOf(v) < 0 ? q[2] : v); if (q[1] === 'cx') cxNote(); };
     sel.value = String(now == null || steps.indexOf(now) < 0 ? q[2] : now);
@@ -2349,10 +2366,10 @@ function failed(where, e) { var l = self.__failures || (self.__failures = []); i
   function cxNote() {
     var b = document.getElementById('m2-set-pad-cx').closest('label'), R = (window.layout && window.layout.room) || CX_ROOM;
     if (!b.dataset.base) b.dataset.base = b.getAttribute('title') || b.getAttribute('data-t');
-    b.setAttribute(b.hasAttribute('data-t') ? 'data-t' : 'title', b.dataset.base + ' Repack: ' +
+    b.setAttribute(b.hasAttribute('data-t') ? 'data-t' : 'title', b.dataset.base + ' Standard: ' +
       (R.left === R.right ? R.left + ' left and right' : R.left + ' left, ' + R.right + ' right') + ', ' +
       (R.top === R.bottom ? R.top + ' top and bottom' : R.top + ' top, ' + R.bottom + ' bottom') +
-      '; a name inside the complex ' + R.named + ' from the members. A number: that room on every side. Default: Repack.');
+      '; a name inside the complex ' + R.named + ' from the members. A number: that room on every side. Default: Standard.');
   }
   cxNote(); window.addEventListener('m2-layout', cxNote);
   // a key no longer read (Replace CellDesigner-only glyphs, now per map by the right-click's Replace with SBGN glyphs): forgotten
@@ -2425,7 +2442,7 @@ function failed(where, e) { var l = self.__failures || (self.__failures = []); i
     PAIRS.forEach(function (p) { if (p[1] === target && st[p[0]]) r[p[2]] = true; });
     return r;
   }
-  var WITHIN_TIP = 'Set in Settings, Environment';
+  var WITHIN_TIP = 'Set in Settings, Preset';
   // Protein auxiliary unit is not here: a new map starts without it, the map's own tick in the edit panel
   var N_VAL0 = { rn: 1, bind: 0, clone: 0, sitesShown: 0 };
   var SBGN_HOLDS = { rn: 0, clone: 1 };   // the values Strict SBGN holds (the table of pairs): set with it, and unticking one takes it off
@@ -2760,18 +2777,18 @@ function failed(where, e) { var l = self.__failures || (self.__failures = []); i
     { id: 'edit-line', head: 'Map, edit mode', name: 'Line', items: ['Save changes', '|', 'Add bend point', 'Make bends rounded or sharp', 'Lay along a circle', '|', 'Select all of this kind', 'Select all lines', '|', 'Delete'] },
     { id: 'edit-cd-line', cd: true, head: 'Map, edit mode', name: 'Reaction line (CellDesigner)', items: ['Save changes', '|', 'Add bend point', 'Make main reactant or product', 'Make line curved or straight', 'Change identity', 'Make reversible or irreversible', 'Annotate', '|', 'Select all of this kind', 'Select all lines', '|', 'Delete'] },
     { id: 'edit-modulation', head: 'Map, edit mode', name: 'Modulation', items: ['Save changes', '|', 'Add bend point', 'Make bends rounded or sharp', 'Lay along a circle', 'Change identity', '|', 'Select all of this kind', 'Select all lines', '|', 'Delete'] },
-    { id: 'edit-process', head: 'Map, edit mode', name: 'Process or reaction', items: ['Save changes', '|', 'Cut', 'Copy', '|', 'Turn process or logic gate', 'Take off line', 'Change identity', 'Make reversible or irreversible', 'Annotate', 'Take off the circle', 'Distribute nodes evenly', 'Put on line (experimental)', 'Make a circle (experimental)', '|', 'Select all of this kind', '|', 'Delete'] },
+    { id: 'edit-process', head: 'Map, edit mode', name: 'Process or reaction', items: ['Save changes', '|', 'Cut', 'Copy', '|', 'Turn process or logic gate', 'Take off line', 'Change identity', 'Make reversible or irreversible', 'Annotate', 'Take off the circle', 'Distribute evenly', 'Put on line (experimental)', 'Make a circle (experimental)', '|', 'Select all of this kind', '|', 'Delete'] },
     { id: 'edit-gate', head: 'Map, edit mode', name: 'Logic gate', items: ['Save changes', '|', 'Cut', 'Copy', '|', 'Turn process or logic gate', 'Make <another kind>', '|', 'Select all of this kind', '|', 'Delete'] },
-    { id: 'edit-macromolecule', cd: false, head: 'Map, edit mode', name: 'Macromolecule (SBGN-ML)', items: ['Save changes', '|', 'Edit label', 'Cut', 'Copy', '|', 'Add state variable', 'Add unit of information', 'Change identity', 'Annotate', 'Make multimer or monomer', 'Set or replace image', 'Fit box to image', 'Remove image', 'Name by members', 'Repack complex', 'Take off the circle', 'Distribute nodes evenly', 'Make a circle (experimental)', '|', 'Select all of this kind', '|', 'Delete'] },
-    { id: 'edit-naf', cd: false, head: 'Map, edit mode', name: 'Nucleic acid feature (SBGN-ML)', items: ['Save changes', '|', 'Edit label', 'Cut', 'Copy', '|', 'Add state variable', 'Add unit of information', 'Add unit of information ct:mRNA or ct:gene', 'Annotate', 'Set or replace image', 'Fit box to image', 'Remove image', 'Name by members', 'Repack complex', 'Take off the circle', 'Distribute nodes evenly', 'Make a circle (experimental)', '|', 'Select all of this kind', '|', 'Delete'] },
-    { id: 'edit-af', cd: false, head: 'Map, edit mode', name: 'Activity (Activity Flow)', items: ['Save changes', '|', 'Edit label', 'Cut', 'Copy', '|', 'Make <another kind>', 'Remove unit of information', 'Add or edit unit of information text', 'Unit of information ct:mRNA or ct:gene', 'Remove unit of information text', 'Name by members', 'Repack complex', 'Take off the circle', 'Distribute nodes evenly', 'Make a circle (experimental)', '|', 'Select all of this kind', '|', 'Delete'] },
-    { id: 'edit-glyph', head: 'Map, edit mode', name: 'Other node, complex', items: ['Save changes', '|', 'Edit label', 'Cut', 'Copy', '|', 'Change identity', 'Annotate', 'Set or replace image', 'Fit box to image', 'Remove image', 'Name by members', 'Repack complex', 'Take off the circle', 'Distribute nodes evenly', 'Make a circle (experimental)', '|', 'Select all of this kind', '|', 'Delete'] },
+    { id: 'edit-macromolecule', cd: false, head: 'Map, edit mode', name: 'Macromolecule (SBGN-ML)', items: ['Save changes', '|', 'Edit label', 'Cut', 'Copy', '|', 'Add state variable', 'Add unit of information', 'Change identity', 'Annotate', 'Make multimer or monomer', 'Set or replace image', 'Fit box to image', 'Remove image', 'Name by members', 'Repack complex', 'Take off the circle', 'Distribute evenly', 'Make a circle (experimental)', '|', 'Select all of this kind', '|', 'Delete'] },
+    { id: 'edit-naf', cd: false, head: 'Map, edit mode', name: 'Nucleic acid feature (SBGN-ML)', items: ['Save changes', '|', 'Edit label', 'Cut', 'Copy', '|', 'Add state variable', 'Add unit of information', 'Add unit of information ct:mRNA or ct:gene', 'Annotate', 'Set or replace image', 'Fit box to image', 'Remove image', 'Name by members', 'Repack complex', 'Take off the circle', 'Distribute evenly', 'Make a circle (experimental)', '|', 'Select all of this kind', '|', 'Delete'] },
+    { id: 'edit-af', cd: false, head: 'Map, edit mode', name: 'Activity (Activity Flow)', items: ['Save changes', '|', 'Edit label', 'Cut', 'Copy', '|', 'Make <another kind>', 'Remove unit of information', 'Add or edit unit of information text', 'Unit of information ct:mRNA or ct:gene', 'Remove unit of information text', 'Name by members', 'Repack complex', 'Take off the circle', 'Distribute evenly', 'Make a circle (experimental)', '|', 'Select all of this kind', '|', 'Delete'] },
+    { id: 'edit-glyph', head: 'Map, edit mode', name: 'Other node, complex', items: ['Save changes', '|', 'Edit label', 'Cut', 'Copy', '|', 'Change identity', 'Annotate', 'Set or replace image', 'Fit box to image', 'Remove image', 'Name by members', 'Repack complex', 'Take off the circle', 'Distribute evenly', 'Make a circle (experimental)', '|', 'Select all of this kind', '|', 'Delete'] },
     { id: 'edit-sv', cd: false, head: 'Map, edit mode', name: 'State variable or unit of information (SBGN-ML)', items: ['Save changes', '|', 'Delete'] },
     { id: 'edit-cd-species', cd: true, head: 'Map, edit mode', name: 'Species (CellDesigner)', items: ['Save changes', '|', 'Edit label', 'Cut', 'Copy', '|', 'Add state variable', 'Add structural state', 'Add unit of information', 'Change identity', 'Annotate', 'Make multimer or monomer', 'Set or replace image', 'Fit box to image', 'Remove image', 'Name by members', 'Repack complex', '|', 'Select all of this kind', '|', 'Delete'] },
-    { id: 'edit-circle', cd: false, head: 'Map, edit mode', name: 'Circle (SBGN-ML, GraphML)', items: ['Save changes', '|', 'Cut', 'Copy', '|', 'Distribute nodes evenly', '|', 'Remove circle'] },
+    { id: 'edit-circle', cd: false, head: 'Map, edit mode', name: 'Circle (SBGN-ML, GraphML)', items: ['Save changes', '|', 'Cut', 'Copy', '|', 'Distribute evenly', '|', 'Remove circle'] },
     { id: 'edit-cd-background', cd: true, head: 'Map, edit mode', name: 'Background image (CellDesigner)', items: ['Save changes', '|', 'Set or replace image', 'Fit box to image', '|', 'Delete'] },
-    { id: 'edit-cd-residue', cd: true, head: 'Map, edit mode', name: 'Residue (CellDesigner)', items: ['Save changes', '|', 'Edit', 'Change state', '|', 'Delete'] },
-    { id: 'edit-cd-unit', cd: true, head: 'Map, edit mode', name: 'Unit of information or structural state (CellDesigner)', items: ['Save changes', '|', 'Edit', 'Change unit', '|', 'Delete'] },
+    { id: 'edit-cd-residue', cd: true, head: 'Map, edit mode', name: 'Residue (CellDesigner)', items: ['Save changes', '|', 'Edit label', 'Change state', '|', 'Delete'] },
+    { id: 'edit-cd-unit', cd: true, head: 'Map, edit mode', name: 'Unit of information or structural state (CellDesigner)', items: ['Save changes', '|', 'Edit label', 'Change unit', '|', 'Delete'] },
     { id: 'edit-compartment', head: 'Map, edit mode', name: 'Inside a compartment', items: ['Save changes', '|', 'Edit label', 'Cut', 'Copy', 'Paste', '|', 'Place name', 'Bring forward', 'Send backward', 'Add unit of information', 'Set or replace image', 'Fit box to image', 'Remove image', '|', 'Select all of this kind', '|'].concat(MENU_EDITPAGE, 'Delete') },
     { id: 'edit-empty', head: 'Map, edit mode', name: 'Empty map space', items: ['Save changes', '|', 'Paste', '|'].concat(MENU_EDITPAGE) },
     { id: 'overlay-dataset', head: 'Overlays', name: 'A dataset', items: ['Rename dataset', 'Download source file', 'Download with normalised values', 'Move to group', 'Take out of group', '|', 'Remove dataset'] },
@@ -2904,6 +2921,7 @@ function failed(where, e) { var l = self.__failures || (self.__failures = []); i
     if (!w.isConnected) { menuEditClose(); return; }
     if (!r && !w.contains(document.activeElement)) return;
     if (e.ctrlKey && e.shiftKey) return;   // the developer window's own keys (Ctrl+Shift+D, Ctrl+Shift+L)
+    if (e.key === '?' && !e.ctrlKey && !e.metaKey && !e.altKey) return;   // Gestures and keys, as anywhere on the page
     if (e.key === 'Escape') { if (r) { e.preventDefault(); e.stopImmediatePropagation(); menuRowClose(); } return; }
     if ((e.ctrlKey || e.metaKey) && !e.altKey && /^Key[ZY]$/.test(e.code || '')) return;   // undo and redo, as for every setting
     e.stopImmediatePropagation();
@@ -3094,7 +3112,7 @@ function failed(where, e) { var l = self.__failures || (self.__failures = []); i
     if (b0.bottom > winH() - 4) box.style.top = Math.max(4, winH() - 4 - b0.height) / k0 + 'px';
     menuRowOut = function (e) { if (!box.contains(e.target)) { e.stopPropagation(); menuRowClose(); } };   // a click elsewhere closes the row menu alone
     document.addEventListener('pointerdown', menuRowOut, true);
-    var f = box.querySelector('button:not(:disabled)'); if (f) f.focus();
+    var f = box.querySelector('button:not(:disabled)'); if (f) f.focus({ focusVisible: false });   // the keys start on it, lit only once a key moves; the pointer's item alone lit
   }
   var menuRowOut = null;
   function menuRowClose() {
@@ -3112,7 +3130,7 @@ function failed(where, e) { var l = self.__failures || (self.__failures = []); i
   // list's own empty space; only beside the map and while the list is in sight
   var mapDownloads = null;   // a map's download items, set by the map's right-click menu below (used by the list's too)
   var zipOne = null;   // the editor's Download as MINERVA zip, or with true as COMBINE archive, of one CellDesigner or SBGN-ML map (own.js zipOne), once it is loaded
-  var listNav = document.querySelector('.m2-nav'), listWide = window.matchMedia('(min-width: 941px)');
+  var listNav = document.querySelector('.m2-nav'), listWide = window.matchMedia(columns(false));
   function underList(e) {
     var list = document.getElementById('m2-list'), n = listNav.getBoundingClientRect();
     if (!listWide.matches || !list.offsetParent || e.clientX < n.left || e.clientX > n.right || e.clientY < list.getBoundingClientRect().bottom) return false;
@@ -3265,7 +3283,7 @@ function failed(where, e) { var l = self.__failures || (self.__failures = []); i
     box.style.top = Math.max(4, Math.min(y, winH() - box.offsetHeight * k - 4)) / k + 'px';
     document.addEventListener('pointerdown', out, true); document.addEventListener('keydown', key, true);
     window.addEventListener('blur', close); window.addEventListener('resize', close); document.getElementById('m2-list').addEventListener('wheel', close, { passive: true });
-    var f = box.querySelector('button:not(:disabled)'); if (f) f.focus();
+    var f = box.querySelector('button:not(:disabled)'); if (f) f.focus({ focusVisible: false });   // the keys start on it, lit only once a key moves; the pointer's item alone lit
   }
   // Map size: one step from where the slider was taken to where it was let go (input runs while it moves, change at the end)
   var sizeWas = null;
@@ -3277,18 +3295,23 @@ function failed(where, e) { var l = self.__failures || (self.__failures = []); i
   }
   document.getElementById('m2-set-size').addEventListener('input', function () { if (sizeWas === null) sizeWas = SIZE; setSize(SIZES[+this.value]); sizeFill(this); });
   document.getElementById('m2-set-size').addEventListener('change', function () { if (sizeWas !== null) setDid(setSize, sizeWas, SIZE); sizeWas = null; });
-  function showMode() {
-    var b = document.getElementById('m2-mode');
-    b.textContent = mode === 'fit' ? 'Fit' : 'Read';
-    b.title = mode === 'fit'
-      ? 'Whole map (0). Click for reading size, the same for every map'
-      : 'Reading size (0), the same for every map. Click for the whole map';
-    showSettings();
+  // the zoom row's button names where a click takes the map, in words read as a size: Fit (the whole map in view) or
+  // 100% (the reading size, what the % beside it shows there); moved, the view a click returns to, else the other one.
+  // A map whose whole fits at reading size has one view: Fit, greyed while the map is in it
+  function oneView() { return !!current && fitZoom(freeLeft(), freeRight()) >= STANDARD * SIZE * FIT_MAX / bz * 0.995; }
+  function modeLabel() {
+    var b = document.getElementById('m2-mode'), one = oneView(), to = one ? 'fit' : moved ? mode : (mode === 'fit' ? 'read' : 'fit');
+    var t = to === 'fit' ? 'Fit' : '100%', h = to === 'fit' ? 'Fit: the whole map in view (0)' : 'Reading size, the same for every map (0)';
+    if (b.textContent !== t) b.textContent = t;
+    if (b.title !== h) b.title = h;
+    if (b.disabled !== (one && !moved)) b.disabled = one && !moved;
   }
+  function showMode() { modeLabel(); showSettings(); }
   showMode();
   // after zooming or panning, a click returns to the mode's view;
   // from that view, a click switches mode
   function modeButton() {
+    if (oneView()) { if (moved) fit(); return; }   // one view: back to the whole map, or nothing to do
     if (moved) { if (mode === 'fit') fit(); else standard(); }
     else setMode(mode === 'fit' ? 'read' : 'fit');
   }
@@ -3403,21 +3426,22 @@ function failed(where, e) { var l = self.__failures || (self.__failures = []); i
       '<h4>More</h4>' + table(null, [
         ['Click on a line', 'lights that line alone, to follow it; click it again, Esc or empty space to let go'],
         ['Click on a process', 'lights the process and all its lines'],
-        ['Click on the same molecule again', 'lets it go and closes its panel'],
+        ['Click on the same item again', 'lets it go and closes its panel'],
         ['Shift + two fingers', 'move the map sideways only'],
         ['Right click inside an area', 'Zoom to area, or Copy image as PNG of that part'],
-        ['Esc, or a click', 'ends the area'],
+        ['Esc, or a click outside it', 'lets the area go'],
         ['Shift + right click', 'the browser’s own menu'],
         ['+ and − keys, or the buttons', 'zoom in and out'],
-        ['0, or Fit and Read', 'the whole map or reading size'],
+        ['0, or Fit and 100%', 'the whole map or reading size'],
       ].concat(ed ? [['E, or ' + MOD + ' + E', 'switch between viewing and editing']] : [], [   // the editing rows only where the page has the Edit tab
         ['?, or the ? at the top of Settings', 'this window (while editing, the ? key gives How to edit)'],
         [MOD + ' + Z, ' + MOD + ' + Shift + Z or ' + MOD + ' + Y', 'undo, redo the last change of a setting: Settings, the grid, the palette’s choices'],
         ['Arrow keys', 'the next or the previous map in the list'],
-      ].concat(ARRANGE ? [['Shift + drag in the list', 'puts a map or a folder in another place' + (own ? ' (where the Edit tab is, a plain drag on its name too)' : '')]] : [], [
+      ].concat(ARRANGE ? [['Shift + drag in the list', 'puts a map or a folder in another place' + (own ? ' (where maps can be edited, a plain drag on its name too)' : '')]] : [], [
         ['S', 'outside editing: the map’s own file or its SBGN-ML (Settings, Source)'],
         ['Esc', 'clears the selection, closes a window or a menu']].concat(document.getElementById('sp-chip') ? [['[ and ]', 'the previous or the next style']] : [], own ? [
-        ['Right click a map or a folder in the list, Rename; or Return on the map shown', 'renames it in the list'],
+        ['Right click a map or a folder in the list, Rename; or Return or F2 after a click on the map in the list', 'renames it in the list'],
+        [MOD + ' + A, ' + MOD + ' + C, ' + MOD + ' + X, ' + MOD + ' + V in the list', 'select the folder’s maps, copy, cut, paste maps (after a click in the list)'],
         ['Click a folder’s name', 'opens or closes the folder'],
         [MOD + ' + Z, ' + MOD + ' + Shift + Z in the list', 'undo, redo the list’s last change: a move, Delete, Restore, a name, a folder, a new map (while editing: after a click in the list)'],
         MOD === 'Cmd' ? [MOD + ' + Delete', 'with the list in sight and nothing selected on the map: puts the map shown, or the maps selected in the list, in Deleted and shows the next one; Delete alone does not, as in Finder']
@@ -3428,7 +3452,7 @@ function failed(where, e) { var l = self.__failures || (self.__failures = []); i
   function tips(show) {
     if (!tipsBox) tipsBuild();
     tipsBox.hidden = !(show === undefined ? tipsBox.hidden : show);
-    if (!tipsBox.hidden) tipsPlace();
+    if (!tipsBox.hidden) { tipsPlace(); tipsBox.style.zIndex = window.M2Dev && window.M2Dev.isOpen() ? '100001' : ''; }   // over the developer window (dev/looks.js #m2-dev) where it stands
     helpSignEl.setAttribute('aria-pressed', String(!tipsBox.hidden));
   }
   // the place and width of the map's description window (bigPut)
@@ -3436,7 +3460,14 @@ function failed(where, e) { var l = self.__failures || (self.__failures = []); i
   // the ? in Settings: this window, in view and edit mode alike; a second click closes it
   var helpSignEl = document.getElementById('m2-set-help');
   helpSignEl.addEventListener('click', function () { tips(); });   // Reset (the circular arrow beside the ?): every Settings key, the panels' kept choices and the list's width back to none, after a question; maps, drafts, overlays, places and the GitHub connection untouched; the page loaded again with Settings open, so every part reads its default
-  var RESET_KEYS = ['atlas-map-size', 'atlas-theme', 'atlas-map-text', 'atlas-icon-bar', 'atlas-info-side', 'atlas-map-source', 'atlas-format-ext', 'atlas-drag-moves', 'atlas-work-within', 'atlas-notation', 'atlas-cd-compatible', 'atlas-edit-padding', 'atlas-menus', 'atlas-remind-off', 'atlas-edit-grid', 'atlas-edit-defaults', 'atlas-edit-cd-defaults', 'atlas-view', 'atlas-ed-notation-open']; document.getElementById('m2-set-reset').addEventListener('click', function (e) { e.currentTarget.blur(); var q = { title: 'Reset settings', text: 'Reset every setting to its default?', yes: 'Reset', no: 'Cancel' }; (typeof own !== 'undefined' && own && own.ask ? own.ask(q) : Promise.resolve(confirm(q.text))).then(function (yes) { if (!yes) return; try { RESET_KEYS.concat(Object.keys(localStorage).filter(function (k) { return k.indexOf('atlas-list-width:') === 0; })).forEach(function (k) { localStorage.removeItem(k); }); sessionStorage.setItem('atlas-reset-open', '1'); } catch (x) { failed("atlas-app.html top", x); } location.reload(); }); }); (function () { var n = 0; try { if (!sessionStorage.getItem('atlas-reset-open')) return; sessionStorage.removeItem('atlas-reset-open'); } catch (x) { return; } (function open() { var r = document.querySelector('.m2-ri[data-win="set"]'); if (r && r.offsetParent) { if (!document.querySelector('#m2-setwin:not([hidden])') || !document.getElementById('m2-setwin').offsetParent) r.click(); } else if (n++ < 40) setTimeout(open, 150); })(); })();
+  // a question in the editor's window (own.ask), its code loaded for it when not in yet; the browser's confirm only
+  // where no editor loads (a closed page) or its code fails
+  function askPage(q) {
+    if (own && own.ask) return own.ask(q);
+    if (CLOSED) return Promise.resolve(confirm(q.text));
+    return new Promise(function (done) { var w = function () { done(own && own.ask ? own.ask(q) : confirm(q.text)); }; w.m2ask = true; editorWait.push(w); editorFail.push(function () { done(confirm(q.text)); }); editorLoad(true); });
+  }
+  var RESET_KEYS = ['atlas-map-size', 'atlas-theme', 'atlas-map-text', 'atlas-icon-bar', 'atlas-info-side', 'atlas-map-source', 'atlas-format-ext', 'atlas-drag-moves', 'atlas-work-within', 'atlas-notation', 'atlas-cd-compatible', 'atlas-edit-padding', 'atlas-menus', 'atlas-remind-off', 'atlas-edit-grid', 'atlas-edit-defaults', 'atlas-edit-cd-defaults', 'atlas-view', 'atlas-ed-notation-open']; document.getElementById('m2-set-reset').addEventListener('click', function (e) { e.currentTarget.blur(); var q = { title: 'Reset settings', text: 'Reset every setting to its default?', yes: 'Reset', no: 'Cancel' }; askPage(q).then(function (yes) { if (!yes) return; try { RESET_KEYS.concat(Object.keys(localStorage).filter(function (k) { return k.indexOf('atlas-list-width:') === 0 || k.indexOf('atlas-info-width:') === 0; })).forEach(function (k) { localStorage.removeItem(k); }); sessionStorage.setItem('atlas-reset-open', '1'); } catch (x) { failed("atlas-app.html top", x); } location.reload(); }); }); (function () { var n = 0; try { if (!sessionStorage.getItem('atlas-reset-open')) return; sessionStorage.removeItem('atlas-reset-open'); } catch (x) { return; } (function open() { var r = document.querySelector('.m2-ri[data-win="set"]'); if (r && r.offsetParent) { if (!document.querySelector('#m2-setwin:not([hidden])') || !document.getElementById('m2-setwin').offsetParent) r.click(); } else if (n++ < 40) setTimeout(open, 150); })(); })();
   document.addEventListener('pointerdown', function (e) { if (tipsBox && !tipsBox.hidden && !tipsBox.contains(e.target) && !helpSignEl.contains(e.target)) tips(false); }, true);
   document.addEventListener('keydown', function (e) {
     if (tipsBox && !tipsBox.hidden && e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); tips(false); return; }
@@ -3448,7 +3479,7 @@ function failed(where, e) { var l = self.__failures || (self.__failures = []); i
   // Space the wheel moves only a box that scrolls under the pointer (the list, a window in its place), never the page,
   // also where nothing scrolls (below the list's last row, the tabs, a list that fits). In one column (narrow windows)
   // the list is part of the page, which the wheel scrolls as any page
-  var oneColumn = window.matchMedia('(max-width: 940px)');
+  var oneColumn = window.matchMedia(columns(true));
   function scrollsUnder(t, stop, e) {   // a box between t and stop that can still scroll the way of the wheel
     var dy = e.deltaY, dx = e.deltaX;
     for (var n = t; n && n !== stop && n.nodeType === 1; n = n.parentElement) {
@@ -3720,7 +3751,7 @@ function failed(where, e) { var l = self.__failures || (self.__failures = []); i
   // the list ends where the download row ends, whatever the map window's height (set by the page)
   // and however many rows the buttons take (a fixed height stops short of the buttons once the map window
   // reaches the download row). Above the map on narrow screens the CSS decides.
-  var listBox = document.getElementById('m2-list'), sideBySide = window.matchMedia('(min-width: 941px)');
+  var listBox = document.getElementById('m2-list'), sideBySide = window.matchMedia(columns(false));
   // above the map on narrow screens: about four rows, ending at a row's bottom so no row is shown cut through (rows and
   // the gaps between groups differ in height, so a fixed height always cuts one)
   var PHONE_LIST = 110;
@@ -4026,12 +4057,17 @@ function failed(where, e) { var l = self.__failures || (self.__failures = []); i
   editShell.put();
   // a reload in edit mode: the converter scripts the editor loads, asked for at once and side by side; the editor
   // still runs them one after another when it reaches them (cdpy, sbpy, sbReader) and the browser hands it these copies
-  setTimeout(function () {   // after the viewer's script has run to its end (RENDERERS)
-    if (!editShell.rec || CLOSED) return;   // every map edited loads the first six, whatever its format
-    var f = editShell.rec.fmt || '';
+  // (enginesAhead); the same for a press on Edit held while the editor's own code loads (editHeld)
+  var enginesAsked = false;
+  function enginesAhead(f) {   // every map edited loads the first six, whatever its format
+    if (enginesAsked || CLOSED) return;
+    enginesAsked = true; f = f || '';
     var L = ['converter/sbgn_edit', 'converter/sbml_edit', 'yrender/yrender', 'converter/cdrender', 'converter/cd_edit', 'converter/cd_make']
       .concat(f === '.sbgn' || f === '.nwt' ? ['converter/sbgnml_read'] : []);
     L.forEach(function (n) { var l = document.createElement('link'); l.rel = 'preload'; l.as = 'script'; l.href = RENDERERS + n + '.js' + BUILD; document.head.appendChild(l); });
+  }
+  setTimeout(function () {   // after the viewer's script has run to its end (RENDERERS)
+    if (editShell.rec) enginesAhead(editShell.rec.fmt);
   }, 0);
   // the icons' place: the row on top (--m2-icon-row), unless the reader chose the left column in Settings
   // (--m2-bar-choice); either way the row's tabs and behaviour (class m2-bar-tabs). Functions, not vars: railMark runs
@@ -4089,7 +4125,7 @@ function failed(where, e) { var l = self.__failures || (self.__failures = []); i
       if (b.dataset.win === 'text') { textWin(!twBox.classList.contains('m2-open')); return; }
       if (b.dataset.win === 'plug') { plugWin(); return; }   // the plugins: the right panel on the last plugin heading shown
       if (b.dataset.win === 'leg') { legBtn = b; legend(!document.getElementById('m2-legend').classList.contains('m2-open')); return; }
-      if (b.dataset.win === 'edit' && !editor && !CLOSED) { if (!editHeld) { editHeld = true; editorWait.push(function () { editHeld = false; b.click(); }); editorLoad(true); } return; }   // the editor's code not in yet: the press held until it is (the tab shown from the first frame)
+      if (b.dataset.win === 'edit' && !editor && !CLOSED) { if (!editHeld) { editHeld = true; editWaitSign(true); enginesAhead(chosen && (formatOf(chosen) || ((/\.\w+$/.exec((chosen.site || chosen).file || chosen.file || chosen.editPath || '') || [''])[0]).toLowerCase())); editorWait.push(function () { editHeld = false; b.click(); editWaitSign('until'); }); editorLoad(true); } return; }   // the editor's code not in yet: the press held until it is (the tab shown from the first frame)
       if (b.dataset.win === 'edit' && !grid.classList.contains('m2-editing') && siteToMine(function () { b.click(); })) return;   // Website and GitHub: the working version
       if (b.dataset.win === 'edit' && eRight()) { var left = eRight.open; eRight.open = !eRight.open; if (left) closeInfo(); railMark(); window.dispatchEvent(new Event('resize')); return; }   // the panel on the right opened or closed; the left panel stays. Leaving edit mode closes the right panel: the one open before Edit (Overlays, an item's record) is not brought back; Overlays pressed while editing leaves by plugWin, its panel shown
       setFromEdit = b.dataset.win === 'set' && win === 'edit' && !grid.classList.contains('m2-list-shut');   // Settings opened from the Edit window (the side chosen there, above)
@@ -4212,7 +4248,7 @@ function failed(where, e) { var l = self.__failures || (self.__failures = []); i
   function showFull() {
     var on = isFull();
     full.innerHTML = on ? EXIT_ICON : FULL_ICON;
-    full.title = on ? 'Exit full screen (Esc)' : isPageFull() ? 'Full screen: the map alone' : 'Full screen (Shift: the whole page with its tools)';
+    full.title = on ? 'Exit full screen (Esc)' : isPageFull() ? 'Full screen: the map alone' : 'Full screen (Shift: full screen with tools)';
     full.setAttribute('aria-label', full.title);
   }
   if (view.requestFullscreen || view.webkitRequestFullscreen) {
@@ -4263,7 +4299,7 @@ function failed(where, e) { var l = self.__failures || (self.__failures = []); i
   };
   var IDS = ['ChEBI', 'LIPID MAPS', 'HGNC symbol', 'HGNC', 'Entrez', 'Ensembl', 'RefSeq', 'UniProt', 'KEGG', 'HMDB', 'InChI', 'InChIKey'];
   // wide windows: the right column; narrower: over the right side of the map
-  var wide = window.matchMedia('(min-width: 1030px)'), narrow = window.matchMedia('(max-width: 940px)');
+  var wide = window.matchMedia('(min-width: 1030px)'), narrow = window.matchMedia(columns(true));
   function placeInfo() {
     var float = setting('info-float'), tab = infoTab(), over = !tab && (!wide.matches || isFull() || float);
     document.querySelector('.m2').classList.toggle('m2-info-float', float);
@@ -4570,10 +4606,11 @@ function failed(where, e) { var l = self.__failures || (self.__failures = []); i
   var twLess = 0;
   function bigRect() {   // [left, top, width, height] in the page's zoomed units
     var r = view.getBoundingClientRect(), k = pz(), right = r.right, less = twLessNow(), top = 16, h = Math.max(200, winH() - top - 12);   // a dialog over the page, the top bar included: 16 px from the browser window's top, 12 px from its bottom
-    var tw = twFixed();
+    var tw = twFixed(), nv = document.querySelector('.m2-nav'), nb = nv && nv.offsetParent ? nv.getBoundingClientRect() : null;
+    var edge = nb && nb.right <= r.left + 1 && nb.bottom > r.top ? nb.right : 8;   // the left column beside the map: its icons stay free, the window starts at its right edge
     if (tw) {   // side by side: the width and place the text has below the map (textWidth), so a panel opened, shut or dragged changes nothing
       var w0 = (tw[0] + 58 - less) * k, l0 = tw[1] * k + (tw[0] * k - w0) / 2;
-      var wf = Math.min(w0, winW() - 16), lf = Math.max(8, Math.min(l0, winW() - 8 - wf));
+      var lf = Math.max(edge, Math.min(l0, winW() - 8 - w0)), wf = Math.min(w0, winW() - 8 - lf, l0 + w0 - lf);   // pushed off the left column: narrower, its right end where the text's is, clear of the Edit window's ? beside it
       return [lf / k, top / k, wf / k, h / k];
     }
     if (eRight()) {   // the same width with the Edit panel open or shut: the map's right side as it is with the panel's column open
@@ -4581,7 +4618,7 @@ function failed(where, e) { var l = self.__failures || (self.__failures = []); i
       right = Math.min(right, grid.getBoundingClientRect().right - (ew + (parseFloat(gs.columnGap) || 0)) * k);
     }
     var mw = right - r.left;
-    var lo = Math.max(8, r.left - 16 * k), hi = Math.min(winW() - 8, right + 16 * k);   // never over the icons: at most 16 px past the map's sides
+    var lo = Math.max(edge, r.left - 16 * k), hi = Math.min(winW() - 8, right + 16 * k);   // never over the icons: at most 16 px past the map's sides, never over the left column
     var w = Math.min(hi - lo, mw + (58 - less) * k), left = Math.max(lo, Math.min(r.left + (mw - w) / 2, hi - w));
     return [left / k, top / k, w / k, h / k];
   }
@@ -4935,8 +4972,15 @@ function failed(where, e) { var l = self.__failures || (self.__failures = []); i
     var box = el('div', 'm2-ov');
     info.appendChild(box);
     window.ViewerOverlay.panel(box, { nodes: function () { return nodes; }, editing: function () { return grid.classList.contains('m2-editing'); },
-      redraw: darkSwitched, again: renderInfo });
+      redraw: darkSwitched, again: renderInfo, did: setDid });
   }
+  // Esc closes the Overlays panel, as its cross, once nothing over it takes the key first (a menu, a window, the
+  // legend or the area to add data, a selection's record, a text field)
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape' || !ovlShown() || sel || lit || grid.classList.contains('m2-editing') || typingText()) return;
+    if (!window.ViewerOverlay || window.ViewerOverlay.busy() || document.querySelector('.m2-cx, .m2-me-veil:not(.m2-say-free)')) return;
+    closeInfo();
+  }, true);
   function ovlNodes(m) {   // the click data the overlay is joined to: the build's, or a reader's map's own (own.js clickOf)
     if (m.annotation) return get(m.annotation + ver(m)).then(function (d) { return d ? d.nodes : null; });
     return m.clickOwn ? m.clickOwn().catch(function () { return null; }) : Promise.resolve(null);
@@ -5375,10 +5419,10 @@ function failed(where, e) { var l = self.__failures || (self.__failures = []); i
     var g = at.getAttribute('data-group') || '', mineToo = at.classList.contains('m2-mine');
     pickSet(pickRows().filter(function (b) { return !b.classList.contains('m2-binned') && (b.getAttribute('data-group') || '') === g && (g || b.classList.contains('m2-mine') === mineToo); }).map(function (b) { return b.dataset.id; }));
   }, true);
-  // Return after a press in the list: renames the map shown (its lit row, one map: not with several selected), as Rename
+  // Return or F2 after a press in the list: renames the map shown (its lit row, one map: not with several selected), as Rename
   // map does; a folder is renamed from its menu. Not in a field, a menu or a name being typed; where the name cannot be changed here, nothing
   window.addEventListener('keydown', function (e) {
-    if (e.key !== 'Enter' || e.isComposing || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.defaultPrevented) return;
+    if ((e.key !== 'Enter' && e.key !== 'F2') || e.isComposing || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.defaultPrevented) return;
     if (!own || !listLast || typingText() || document.querySelector('.m2-cx') || (own.naming && own.naming())) return;
     var list = document.getElementById('m2-list'); if (!list || !list.offsetParent) return;
     var lit = list.querySelectorAll('.m2-map.m2-on:not(.m2-binned)');
@@ -5752,10 +5796,38 @@ function failed(where, e) { var l = self.__failures || (self.__failures = []); i
   function matchMap(q, m) {
     return [label(m), m.title, m.group || ''].some(function (t) { return matchName(q, t) >= 0; });
   }
+  // a reader's map (own.js mineEntry) is in no build's index: its molecules are read from its drawing (clickOwn, the click
+  // data its view mode uses), once per version, and joined as databases.py search_entries joins a map's: one entry per
+  // kind and name, n its places in that click data (focusNode). searchWait: a map still being read, the list says Searching…
+  var ownIdx = {}, searchWait = false;
+  function ownEntries() {
+    var out = [];
+    searchWait = false;
+    maps.forEach(function (m) {
+      if (m.annotation || !m.clickOwn || m.binned || !inSight(m)) return;
+      var c = ownIdx[m.id], v = ver(m);
+      if (c && c.v === v) { if (c.list) out = out.concat(c.list); else searchWait = true; return; }
+      c = ownIdx[m.id] = { v: v, list: null }; searchWait = true;
+      m.clickOwn().then(function (ns) {
+        if (ownIdx[m.id] !== c) return;
+        var by = {};
+        c.list = [];
+        (ns || []).forEach(function (n, i) {
+          var k = 'lab:' + n['class'] + ':' + String(n.label).toLowerCase(), e = by[k];
+          if (!e) { e = by[k] = { k: k, l: n.label, c: n['class'], m: m.id, n: [], a: [n.label], b: [], i: [] }; if (m.shownAs) e.s = 1; c.list.push(e); }
+          e.n.push(i);
+        });
+      }, function () { if (ownIdx[m.id] === c) c.list = []; }).then(function () {
+        var f = document.getElementById('m2-search');
+        if (f && f.value.trim()) buildList(f.value);
+      });
+    });
+    return out;
+  }
   // molecules matching q, joined across maps by their ID (or family members)
   function findMols(q) {
     var mols = {}, list = [];
-    (index || []).forEach(function (e) {
+    (index || []).concat(ownEntries()).forEach(function (e) {
       var r = matchMol(q, e);
       if (!r || !byId[e.m] || !!e.s !== !!byId[e.m].shownAs) return;   // the entries of the click data shown: the map's own, or its SBGN-ML's (s)
       if (!inSight(byId[e.m])) return;   // as the list's own rows: the tab in sight only, a hidden group's maps (Tests) left out
@@ -6194,6 +6266,8 @@ function failed(where, e) { var l = self.__failures || (self.__failures = []); i
     var wl = own && own.waitLine && own.waitLine();   // changes waiting in this browser for GitHub (the editor's outbox)
     if (wl) box.appendChild(el('p', 'm2-set-note m2-wait', wl));
     var q = (filter || '').trim();
+    var lfk = own && own.listFailKind ? own.listFailKind() : '';
+    if (!q && (lfk === 'token' || lfk === 'access') && signInHere()) { var lsi = listSignIn(); lsi.querySelector('p').hidden = true; box.appendChild(lsi); }   // the token refused or unable to read the maps: the sign-in under the line that says so (github/recipes/site-token.md, step 4)
     if (q) loadIndex();
     // a search matches the list name, the full title or the group name
     var two = twoSpaces(), cm = chosen || current;
@@ -6424,8 +6498,9 @@ function failed(where, e) { var l = self.__failures || (self.__failures = []); i
         box.appendChild(b);
       });
     });
-    if (!q && !shown.length && !hitLinks.length && !owner && signInHere()) box.appendChild(listSignIn());   // an empty site with a data repository: the owner's way in
-    else if (!shown.length && !mols.length && !hitLinks.length && !(wl && !q)) box.appendChild(el('div', 'm2-none', index && index.length || !q ? 'No match' : 'Searching…'));   // wl: the list's first line says why it is empty (GitHub's list missing, own.js privRead)
+    if (!q && !shown.length && !hitLinks.length && !owner && signInHere()) { var lsi0 = listSignIn(); lsi0.querySelector('p').hidden = false; box.appendChild(lsi0); }   // an empty site with a data repository: the owner's way in
+    else if (!q && !shown.length && !mols.length && !hitLinks.length && (!two || space === 'site')) box.appendChild(el('div', 'm2-none m2-none-site', 'No maps published on the website yet.' + (two ? ' Your maps are in the GitHub tab.' : '')));   // a site that publishes none: said, never a blank tab
+    else if (!shown.length && !mols.length && !hitLinks.length && !(wl && !q)) box.appendChild(el('div', 'm2-none', (index && index.length || !q) && !(q && searchWait) ? 'No match' : 'Searching…'));   // wl: the list's first line says why it is empty (GitHub's list missing, own.js privRead)
     // keep the chosen map visible when the list scrolls, with about one and a half items in sight above and below it,
     // so moving up or down the list shows where it goes next
     if (q) listPad = 0;
@@ -6608,8 +6683,9 @@ function failed(where, e) { var l = self.__failures || (self.__failures = []); i
     placed = true; loadNodes(m); // after the view, so that a search result can centre its node
     dlRow(m);
     var source = textOf(m), box = document.getElementById('m2-text');
-    box.innerHTML = '';
-    if (source) get(source.data + ver(source)).then(function (d) { if (current === m && d) { box.innerHTML = d.html; refLinks(box); } });
+    var drawn = function () { if ((m.site || m).drawnHere) box.appendChild(el('p', 'm2-drawn-here', 'Layout drawn by the editor (the file had none).')); };   // an SBML model read with no layout (sbgn.js sbOwnEntry)
+    box.innerHTML = ''; drawn();
+    if (source) get(source.data + ver(source)).then(function (d) { if (current === m && d) { box.innerHTML = d.html; refLinks(box); drawn(); } });
     prefetch();
     offSoon();
   }
@@ -6702,6 +6778,7 @@ function failed(where, e) { var l = self.__failures || (self.__failures = []); i
     var nm0 = gm || named(h0), ia = idAddr(h0), byIdA = ia && !nm0 && !ia.ver ? byId[idTo(ia.id)] : null;   // an address with a short ID
     var m = nm0 || byIdA || firstMap();
     if (m && m.binned && !clicked && !firstMap()) m = null;   // a deleted map named by the address (a reload) while the tab has no map: the view stays empty; clicked in Deleted it opens
+    if (m && m.binned) binOpen = true;   // a deleted map shown (a reload on it, a click in Deleted): Deleted open, its row lit, as before the reload
     if (!m) { blank(); editorIn(); if (signInHere() && !connected()) buildList(''); return m2Shown(); }   // no map to wait for; an empty site: the owner's sign-in in the list
     // a reader's own map named in the address after a reload (own.js's ids start mine-): their maps are read first, never
     // the first map shown for a moment meanwhile; the editor may start only once the style is in, after
@@ -7474,7 +7551,7 @@ function failed(where, e) { var l = self.__failures || (self.__failures = []); i
       if (nameHere) item(box, 'Name by members', nameHere).disabled = !!nameHere.same;   // greyed when the complex is already so named
       if (packHere) item(box, 'Repack complex', packHere);
       if (ringQ && ringQ.off) item(box, 'Take off the circle', ringQ.off);   // a member of a circle: it leaves, the rest stays
-      if (ringQ && ringQ.even) item(box, 'Distribute nodes evenly', ringQ.even);   // the members of a circle spread evenly round it (several selected: only they)
+      if (ringQ && ringQ.even) item(box, 'Distribute evenly', ringQ.even);   // the members of a circle spread evenly round it (several selected: only they)
       if (beadX) beadItem();   // experimental items close their group, never open it
       if (ringQ && ringQ.make) {   // last of the changing items: a layout of several nodes, rarely used
         var mkB = item(box, 'Make a circle (experimental)', ringQ.make);
@@ -7486,7 +7563,7 @@ function failed(where, e) { var l = self.__failures || (self.__failures = []); i
       // items, Paste); the mode and the window; the map's tools; new maps and the map taken out; other tools; experimental
       // items; removals last, Delete the very last. A line between groups; a group without items leaves no line
       var gap = function () { if (box.lastChild && !box.lastChild.classList.contains('m2-sep')) sep(box); };
-      var delKey = '<span class="m2-cx-key">' + (/mac|iphone|ipad|ipod/i.test((navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || navigator.userAgent) ? '\u232B' : 'Del') + '</span>';
+      var delKey = '<span class="m2-cx-key">' + (/mac|iphone|ipad|ipod/i.test((navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || navigator.userAgent) ? '\u232B' : 'Delete') + '</span>';
       var delItem = function () { item(box, ringQ && ringQ.del === del && ringQ.delName || 'Delete', del, delKey); };   // its key beside it, as Switch to edit's
       // over an item (a molecule in view mode, anything the editor's right click is on) its own items only: the page's
       // and the whole map's items are for empty map space
@@ -7730,13 +7807,21 @@ function failed(where, e) { var l = self.__failures || (self.__failures = []); i
     }
     draftsIn = (function () {   // the drafts read once; the map shown taken again if it has one (the writes are the editor's, editor/src/own.js)
       var ids; try { ids = JSON.parse(localStorage.getItem(DRAFT_KEY) || '[]'); } catch (e) { ids = []; }
-      if (!ids.length || !window.indexedDB) { draftsDone = true; return Promise.resolve(); }
-      return draftDo('readonly', function (st) { var ks = st.getAllKeys(), vs = st.getAll(); return { get result() { return [ks.result || [], vs.result || []]; } }; }).then(function (kv) {
-        kv[0].forEach(function (k, i) { var r = kv[1][i]; if (r && typeof k === 'string') draftIn(k, r); });
-        draftIds();   // ids whose records are gone let go
-        draftsShown();
-        draftsKeyed();
-      }).catch(function (e) { failed("atlas-app.html top", e); }).then(function () { draftsDone = true; });
+      var all = function () {
+        return draftDo('readonly', function (st) { var ks = st.getAllKeys(), vs = st.getAll(); return { get result() { return [ks.result || [], vs.result || []]; } }; }).then(function (kv) {
+          kv[0].forEach(function (k, i) { var r = kv[1][i]; if (r && typeof k === 'string') draftIn(k, r); });
+          draftIds();   // ids whose records are gone let go
+          draftsShown();
+          draftsKeyed();
+        });
+      };
+      if (!window.indexedDB) { draftsDone = true; return Promise.resolve(); }
+      if (!ids.length) {   // none said: the ids may not have been written (localStorage full), so the database is asked afterwards whether it exists, never opened when it does not; the first view does not wait on it
+        draftsDone = true;
+        if (indexedDB.databases) indexedDB.databases().then(function (l) { if ((l || []).some(function (d) { return d && d.name === 'atlas-edit-drafts'; })) return all(); }).catch(function (e) { failed("atlas-app.html top", e); });
+        return Promise.resolve();
+      }
+      return all().catch(function (e) { failed("atlas-app.html top", e); }).then(function () { draftsDone = true; });
     })();
     // each draft kept under its map's ID (recKey): draftAt, the key it has in the database; one read under a list id is
     // written under the ID and the old key deleted in the same transaction, so a draft is never under neither; where both
@@ -8042,7 +8127,7 @@ function failed(where, e) { var l = self.__failures || (self.__failures = []); i
     inSight: { get: function () { return inSight; } },   // a map of the list's tab in sight (a group heading's actions)
     maps: { get: function () { return maps; } }   // the list in its order
   });
-  var editor = null, editorAsked, editorAfter, ownIn, ownWait, editorWait = [], editHeld = false;   // the editor once loaded; no initial value: editorLoad can run before this line; ownIn: the reader's maps read (or the editor failed, or 3 s passed); ownWait: that timer
+  var editor = null, editorAsked, editorAfter, ownIn, ownWait, editorWait = [], editorFail = [], editHeld = false;   // the editor once loaded; no initial value: editorLoad can run before this line; ownIn: the reader's maps read (or the editor failed, or 3 s passed); ownWait: that timer
   // the editor's code asked for once the first map is in (put, its picture or its failure), so it never shares the
   // network with the first view of a first visit; at once when editing is already asked for (the Edit window open: a
   // reload in edit mode), when this browser keeps work of the reader's (drafts, own maps, a place chosen for saving:
@@ -8060,6 +8145,13 @@ function failed(where, e) { var l = self.__failures || (self.__failures = []); i
     var w8 = editorAfter === 'wait'; editorAfter = 'in';
     if (w8) (window.requestIdleCallback || setTimeout)(function () { editorLoad(); }, { timeout: 2000 });
   }
+  var editWaitT = 0;
+  function editWaitSign(on) {   // the pencil's spinner while a press waits for the editor's code (editHeld); 'until': kept until editing is on (the map read for it), 15 s at most
+    clearInterval(editWaitT);
+    if (on === 'until') { var t0 = Date.now(); on = !grid.classList.contains('m2-editing'); if (on) editWaitT = setInterval(function () { if (grid.classList.contains('m2-editing') || Date.now() - t0 > 15000) editWaitSign(false); }, 100); }
+    grid.classList.toggle('m2-ed-coming', !!on);   // the Edit window kept out of sight meanwhile, shown whole once editing is on
+    document.querySelectorAll('#m2-rail .m2-ri[data-win="edit"]').forEach(function (b) { b.classList.toggle('m2-ri-wait', on); if (on) b.setAttribute('aria-busy', 'true'); else b.removeAttribute('aria-busy'); });
+  }
   function editorLoad(now) {
     if (editorAsked || CLOSED) return;   // a closed page's maps are read only
     editorAsked = true;
@@ -8067,8 +8159,8 @@ function failed(where, e) { var l = self.__failures || (self.__failures = []); i
       var s = document.createElement('script');
       if (!now) s.fetchPriority = 'low';   // behind the next maps' pictures
       s.src = EDITOR + 'editor.js' + BUILD;
-      s.onload = function () { offCode(); grid.classList.remove('m2-edit-wait'); editor = window.m2Editor(V); own = editor.own; zipOne = own.zipOne || null; if (zipOne && current) dlRow(current); draftsShown(); var mine = function () { ownIn = true; refreshMine(); }; own.read().then(mine, mine); editorWait.splice(0).forEach(function (f) { f(); }); };
-      s.onerror = function () { editShell.off(false); grid.classList.remove('m2-edit-wait'); editHeld = false; editorAsked = false; ownIn = true; var pe = editorWait.indexOf(privEnd); if (pe >= 0) { editorWait.splice(pe, 1); privEnd(); } if (win === 'edit' || eRight.open) { win = win === 'edit' ? 'list' : win; eRight.open = false; railMark(); } if (!chosen && siteList) route(); };   // privEnd waiting for the code: the wait for the owner's maps ends, no editor to read them
+      s.onload = function () { editorFail.length = 0; offCode(); grid.classList.remove('m2-edit-wait'); editor = window.m2Editor(V); own = editor.own; zipOne = own.zipOne || null; if (zipOne && current) dlRow(current); draftsShown(); var mine = function () { ownIn = true; refreshMine(); }; own.read().then(mine, mine); editorWait.splice(0).forEach(function (f) { f(); }); };
+      s.onerror = function () { var ef = editorFail.splice(0); editorWait = editorWait.filter(function (f) { return !f.m2ask; }); ef.forEach(function (f) { f(); }); editShell.off(false); grid.classList.remove('m2-edit-wait'); editHeld = false; editWaitSign(false); editorAsked = false; ownIn = true; var pe = editorWait.indexOf(privEnd); if (pe >= 0) { editorWait.splice(pe, 1); privEnd(); } if (win === 'edit' || eRight.open) { win = win === 'edit' ? 'list' : win; eRight.open = false; railMark(); } if (!chosen && siteList) route(); };   // privEnd waiting for the code: the wait for the owner's maps ends, no editor to read them
       document.head.appendChild(s);
     }, 0);
   }
